@@ -1,14 +1,15 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { supabase } from './supabaseClient'
 import { 
-  Trophy, LogIn, LogOut, Sparkles, MessageSquare, Flame, Send, 
+  Trophy, LogIn, LogOut, MessageSquare, Send, 
   Heart, User, Clock, Trash2, X, Users, Upload, MessageCircle, 
-  Gift, LayoutDashboard, Target, Swords, Gamepad2, FileText, 
+  LayoutDashboard, Target, Swords, Gamepad2, FileText, 
   Calendar as CalendarIcon, ChevronLeft, ChevronRight, RotateCcw,
   Shield, ExternalLink, Download, CalendarPlus
 } from 'lucide-react'
 import AdminPanel from './AdminPanel'
 import RaidGame from './RaidGame'
+import WeedGarden from './WeedGarden'
 import GambleBoard from './GambleBoard'
 import SeasonStats from './SeasonStats'
 
@@ -23,14 +24,6 @@ const TEAM_CONFIG = {
   kurimanju: { name: '카니', image: '/kurimanju.png' },
   shisa: { name: '시사', image: '/shisa.png' },
 }
-
-const FORTUNES = [
-  { grade: '대길 🌟', quote: '오늘 너의 검 끝은 매섭군! 무슨 일이든 당당하게 임하라.', points: 5 },
-  { grade: '중길 ⚔️', quote: '기본 자세가 제일 중요하다. 방심하지 마라!', points: 3 },
-  { grade: '소길 🍨', quote: '달콤한 파르페를 먹으면 오늘은 기분 좋은 일이 생길 것이다.', points: 2 },
-  { grade: '평길 🍵', quote: '쉬는 것도 수련의 일부다. 따뜻한 차 한 잔의 여유를 가져라.', points: 1 },
-  { grade: '말길 🍃', quote: '과자는 적당히 먹고, 제초 수련부터 차근차근 시작해라.', points: 1 },
-]
 
 const getTitleByPoints = (points = 0) => {
   if (points >= 200000) return { name: '👑 제초 썩은물', color: '#8b5cf6', bg: '#f3e8ff' }
@@ -59,10 +52,6 @@ const getOwSummary = (profile) => {
 
 // 팀 순위·멤버 칩에 필요한 컬럼만 (전체 * 대신) — 서버를 떠난 사람은 제외
 const PROFILE_LIST_COLUMNS = 'user_id, discord_id, username, avatar_url, team_id, points'
-const WEED_POINTS = 2
-const WEED_LIMIT = 1000
-const WEED_FLUSH_MS = 1500   // 제초 클릭을 모아서 보내는 간격
-const WEED_FLUSH_AT = 10     // 이만큼 쌓이면 바로 보냄
 
 const getMMDD = (dateStr) => {
   if (!dateStr) return ''
@@ -220,7 +209,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('home')
   const isMobile = useIsMobile()
   const [isAdmin, setIsAdmin] = useState(false)
-  const [pendingWithdrawCount, setPendingWithdrawCount] = useState(0) // 처리 대기 중인 칩 출금 신청 수 (관리자에게만 표시)
   const [communityView, setCommunityView] = useState('board') // board(게시판) | gamble(도박장)
 
   const [teams, setTeams] = useState([])
@@ -230,17 +218,12 @@ export default function App() {
   const [todayRaidStats, setTodayRaidStats] = useState({})
   const rankingRefreshTimer = useRef(null)
 
-  const [todayFortune, setTodayFortune] = useState(null)
-  const [hasDrawnFortune, setHasDrawnFortune] = useState(false)
-
   const [subjugationStatus, setSubjugationStatus] = useState('idle')
   const [subjugationResult, setSubjugationResult] = useState(null)
   const [monsterStartTime, setMonsterStartTime] = useState(null)
   const [subjugationTimer, setSubjugationTimer] = useState(null)
 
   const [myTeamInfo, setMyTeamInfo] = useState(null)
-  const [teamDailyWeedUsed, setTeamDailyWeedUsed] = useState(0)
-  const [weedingCooldown, setWeedingCooldown] = useState(false)
 
   const [selectedProfileModal, setSelectedProfileModal] = useState({
     isOpen: false, loading: false, profile: null, userPosts: []
@@ -262,11 +245,6 @@ export default function App() {
   const [commentInputs, setCommentInputs] = useState({})
 
   const [likedPostIds, setLikedPostIds] = useState([]) // 서버(post_likes)에서 불러옴
-
-  // 🌱 제초 클릭 모아 보내기
-  const weedPending = useRef(0)
-  const weedTimer = useRef(null)
-  const weedBusy = useRef(false)
 
   const [schedules, setSchedules] = useState([])
   const [currentDate, setCurrentDate] = useState(new Date())
@@ -290,25 +268,7 @@ export default function App() {
     if (!isAdmin && activeTab === 'admin') setActiveTab('home')
   }, [isAdmin, activeTab])
 
-  // 🛡️ 관리자: 처리 대기 중인 출금 신청 수 (관리자 탭 버튼에 빨간 배지로 표시)
-  const fetchPendingWithdrawCount = async () => {
-    const { data, error } = await supabase.rpc('admin_list_withdrawals', { p_status: 'pending' })
-    if (!error && Array.isArray(data)) setPendingWithdrawCount(data.length)
-  }
   useEffect(() => {
-    if (isAdmin) fetchPendingWithdrawCount()
-    else setPendingWithdrawCount(0)
-  }, [isAdmin])
-
-  useEffect(() => {
-    const todayStr = getKstToday()
-    const savedFortuneDate = localStorage.getItem('rakko_fortune_date')
-    const savedFortuneData = localStorage.getItem('rakko_fortune_data')
-    if (savedFortuneDate === todayStr && savedFortuneData) {
-      setHasDrawnFortune(true)
-      try { setTodayFortune(JSON.parse(savedFortuneData)) } catch {}
-    }
-
     const syncUserProfile = async (currentSession) => {
       if (!currentSession?.user) return
       const user = currentSession.user
@@ -350,13 +310,9 @@ export default function App() {
             chat_count: 0
           })
         }
-        // 내가 누른 좋아요 + 오늘 운세 (다른 기기에서 뽑았어도 반영)
-        const [likes, fortune] = await Promise.all([
-          supabase.rpc('site_my_likes'),
-          supabase.rpc('site_claim_fortune', { p_peek: true }),
-        ])
+        // 내가 누른 좋아요
+        const likes = await supabase.rpc('site_my_likes')
         if (Array.isArray(likes.data)) setLikedPostIds(likes.data)
-        if (fortune.data?.already) applyFortune(fortune.data)
       } catch (err) {}
     }
 
@@ -389,9 +345,6 @@ export default function App() {
 
     if (data) {
       setMyTeamInfo(data)
-      const kstToday = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)
-      const dbDate = data.daily_weed_date ? String(data.daily_weed_date).split('T')[0] : ''
-      setTeamDailyWeedUsed(dbDate === kstToday ? (data.daily_weed_count || 0) : 0)
     }
   }
 
@@ -421,75 +374,11 @@ export default function App() {
     }, 20000)
   }
 
-  // 🌱 제초: 클릭은 화면에 바로 반영하고, 서버에는 모아서 한 번에 보낸다 (try_team_weed_batch)
-  const flushWeeds = async () => {
-    if (weedTimer.current) { clearTimeout(weedTimer.current); weedTimer.current = null }
-    if (weedBusy.current || weedPending.current <= 0) return
-    const count = weedPending.current
-    weedPending.current = 0
-    weedBusy.current = true
-    try {
-      const { data, error } = await supabase.rpc('try_team_weed_batch', { p_count: count })
-      const rollback = (n) => {
-        if (n <= 0) return
-        setTeamDailyWeedUsed((u) => Math.max(0, u - n))
-        setMyTeamInfo((prev) => prev ? { ...prev, weed_count: (prev.weed_count || 0) - n, total_points: (prev.total_points || 0) - n * WEED_POINTS } : prev)
-      }
-      if (error || !data) {
-        rollback(count)
-        alert('제초 처리 중 오류가 발생했습니다: ' + (error?.message || '알 수 없는 오류'))
-        return
-      }
-      if (!data.allowed && data.reason !== 'limit_reached') {
-        rollback(count)
-        if (data.reason === 'no_team') alert('소속된 종족(팀)이 없어 제초 수련을 진행할 수 없습니다.')
-        else if (data.reason === 'not_logged_in') alert('로그인이 필요한 수련입니다!')
-        else alert('해당 팀의 점수 데이터를 찾을 수 없습니다.')
-        return
-      }
-      // 서버 값 + 아직 안 보낸 클릭 = 화면 값
-      const extra = weedPending.current
-      setTeamDailyWeedUsed(Math.min(WEED_LIMIT, data.used + extra))
-      setMyTeamInfo((prev) => prev ? { ...prev, total_points: data.team_points + extra * WEED_POINTS, weed_count: data.team_weed_count + extra } : prev)
-      setTeams((prev) => prev.map((t) => (t.team_id === data.team ? { ...t, total_points: data.team_points, weed_count: data.team_weed_count } : t)))
-      if (data.applied < count) {
-        weedPending.current = 0
-        alert('⚠️ 오늘 우리 종족의 제초 한도(1,000회)를 모두 채웠습니다! 내일 다시 도전해 주세요.')
-      }
-      scheduleRankingRefresh()
-    } finally {
-      weedBusy.current = false
-      if (weedPending.current > 0) scheduleWeedFlush()
-    }
-  }
-
-  const scheduleWeedFlush = () => {
-    if (!weedTimer.current) weedTimer.current = setTimeout(flushWeeds, WEED_FLUSH_MS)
-  }
-
-  // 탭을 닫거나 다른 탭으로 갈 때 남은 클릭을 보낸다
-  useEffect(() => {
-    const onHide = () => { if (document.visibilityState === 'hidden') flushWeeds() }
-    document.addEventListener('visibilitychange', onHide)
-    window.addEventListener('pagehide', flushWeeds)
-    return () => {
-      document.removeEventListener('visibilitychange', onHide)
-      window.removeEventListener('pagehide', flushWeeds)
-      flushWeeds()
-    }
-  }, [])
-
-  useEffect(() => { if (activeTab !== 'training') flushWeeds() }, [activeTab])
-
-  const applyFortune = (data) => {
-    const base = FORTUNES[data.index] || FORTUNES[FORTUNES.length - 1]
-    const fortune = { ...base, points: data.points ?? base.points }
-    setTodayFortune(fortune)
-    setHasDrawnFortune(true)
-    try {
-      localStorage.setItem('rakko_fortune_date', getKstToday())
-      localStorage.setItem('rakko_fortune_data', JSON.stringify(fortune))
-    } catch (e) {}
+  // 🌱 타일 제초 성공 시: 내 종족 점수/순위만 가볍게 반영 (실제 점수는 서버가 이미 계산함)
+  const handleWeeded = (res) => {
+    setMyTeamInfo((prev) => prev ? { ...prev, total_points: res.team_points ?? prev.total_points, weed_count: res.team_weed_count ?? prev.weed_count } : prev)
+    setTeams((prev) => prev.map((t) => (t.team_id === myTeamInfo?.team_id ? { ...t, total_points: res.team_points ?? t.total_points, weed_count: res.team_weed_count ?? t.weed_count } : t)))
+    scheduleRankingRefresh()
   }
 
   // 화면 표시용: 내 포인트가 바뀐 뒤 순위/멤버 목록 갱신 (레이드·도박장 공통)
@@ -605,17 +494,6 @@ export default function App() {
     setSelectedProfileModal({ isOpen: false, loading: false, profile: null, userPosts: [] })
   }
 
-  const handleDrawFortune = async () => {
-    if (!session) { alert('로그인이 필요한 수련입니다!'); return }
-    if (hasDrawnFortune) { alert('오늘의 운세는 이미 뽑으셨습니다! 내일 다시 도전해 주세요.'); return }
-    // 등급과 점수는 서버가 정한다 (하루 1회, 다른 기기에서 뽑았으면 그 결과를 보여줌)
-    const { data, error } = await supabase.rpc('site_claim_fortune', {})
-    if (error || !data?.ok) { alert('운세를 뽑지 못했어요: ' + (error?.message || data?.reason || '')); return }
-    applyFortune(data)
-    if (data.already) alert('오늘의 운세는 이미 뽑으셨어요! 결과를 다시 보여드릴게요.')
-    else scheduleRankingRefresh()
-  }
-
   const handleStartSubjugation = () => {
     if (!session) { alert('로그인이 필요한 수련입니다!'); return }
     setSubjugationStatus('waiting')
@@ -656,20 +534,6 @@ export default function App() {
   const handleRetrySubjugation = () => {
     setSubjugationStatus('idle')
     setSubjugationResult(null)
-  }
-
-  const handleWeedingClick = () => {
-    if (!session) { alert('로그인이 필요한 수련입니다!'); return }
-    if (weedingCooldown || teamDailyWeedUsed >= WEED_LIMIT) return
-    setWeedingCooldown(true)
-    setTimeout(() => { setWeedingCooldown(false) }, 200)
-
-    // 화면에는 바로 반영하고, 서버에는 모아서 보낸다 (소속/한도 최종 판정은 서버)
-    weedPending.current += 1
-    setTeamDailyWeedUsed((u) => u + 1)
-    setMyTeamInfo((prev) => prev ? { ...prev, weed_count: (prev.weed_count || 0) + 1, total_points: (prev.total_points || 0) + WEED_POINTS } : prev)
-    if (weedPending.current >= WEED_FLUSH_AT) flushWeeds()
-    else scheduleWeedFlush()
   }
 
   const fetchCommentsForPost = async (postId) => {
@@ -1082,11 +946,6 @@ export default function App() {
             }}
           >
             <Shield size={16} /> 관리자
-            {pendingWithdrawCount > 0 && (
-              <span style={{ background: '#dc2626', color: '#fff', borderRadius: '10px', padding: '1px 7px', fontSize: '11px', fontWeight: '800' }}>
-                {pendingWithdrawCount}
-              </span>
-            )}
           </button>
         )}
       </nav>
@@ -1213,46 +1072,6 @@ export default function App() {
             onChanged={() => { refreshScores(); fetchTodayRaidStats() }}
           />
 
-          <section className="card" style={{ background: 'linear-gradient(135deg, #fffbe3 0%, #fef3c7 100%)', borderColor: '#fde68a', marginBottom: '16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              <div>
-                <h2 style={{ margin: '0 0 4px 0', fontSize: '16px', color: '#92400e', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Gift color="#d97706" size={18} /> 🔮 랏코 스승의 오늘의 운세
-                </h2>
-                <p style={{ margin: 0, color: '#b45309', fontSize: '13px' }}>
-                  하루에 한 번 스승의 지침과 보너스 점수를 획득하세요!
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleDrawFortune}
-                disabled={hasDrawnFortune}
-                style={{
-                  background: hasDrawnFortune ? '#cbd5e1' : '#d97706', color: '#fff', border: 'none',
-                  padding: '8px 12px', borderRadius: '10px', fontWeight: '700', fontSize: '13px',
-                  cursor: hasDrawnFortune ? 'default' : 'pointer'
-                }}
-              >
-                {hasDrawnFortune ? '완료' : '뽑기 🥠'}
-              </button>
-            </div>
-
-            {todayFortune && (
-              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed #fcd34d', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span style={{ fontSize: '12px', fontWeight: '800', padding: '3px 8px', borderRadius: '10px', background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', whiteSpace: 'nowrap' }}>
-                  {todayFortune.grade}
-                </span>
-                <p style={{ margin: 0, fontSize: '13px', fontWeight: '600', color: '#78350f', flex: 1 }}>
-                  "{todayFortune.quote}"
-                </p>
-                <span style={{ fontSize: '12px', fontWeight: '700', color: '#d97706', whiteSpace: 'nowrap' }}>
-                  +{todayFortune.points} pt
-                </span>
-              </div>
-            )}
-          </section>
-
           <section className="card" style={{ background: '#fef2f2', borderColor: '#fecdd3', marginBottom: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
               <div>
@@ -1333,39 +1152,12 @@ export default function App() {
             )}
           </section>
 
-          <section className="card" style={{ background: '#f0fdf4', borderColor: '#bbf7d0' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              <div>
-                <h2 style={{ margin: '0 0 4px 0', fontSize: '16px', color: '#166534', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Sparkles color="#16a34a" size={18} /> 🌱 오늘의 제초 수련
-                </h2>
-                <p style={{ margin: 0, color: '#15803d', fontSize: '13px' }}>
-                  잡초를 뽑아 팀 포인트를 모으세요. (종족당 하루 1,000회 / 0.2초 쿨타임)
-                </p>
-              </div>
-              <button 
-                onClick={handleWeedingClick} 
-                disabled={weedingCooldown || teamDailyWeedUsed >= 1000}
-                className="btn-weed" 
-                style={{ 
-                  padding: '8px 12px', fontSize: '13px',
-                  opacity: (weedingCooldown || teamDailyWeedUsed >= 1000) ? 0.6 : 1,
-                  cursor: (weedingCooldown || teamDailyWeedUsed >= 1000) ? 'not-allowed' : 'pointer'
-                }}
-              >
-                <Flame size={16} /> {teamDailyWeedUsed >= 1000 ? '팀 한도 달성' : weedingCooldown ? '대기 중...' : '잡초 뽑기 (+2 pt)'}
-              </button>
-            </div>
-
-            {session && (
-              <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed #a7f3d0', color: '#166534', fontSize: '13px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
-                <div>오늘 우리 종족 제초: <b>{teamDailyWeedUsed.toLocaleString()}</b> / 1,000회</div>
-                <div style={{ fontSize: '12px', color: '#15803d', background: '#dcfce7', padding: '2px 8px', borderRadius: '10px', border: '1px solid #86efac' }}>
-                  팀 총 제초: <b>{currentTeamWeedCount.toLocaleString()}</b>회 (오늘 남은 횟수: <b>{Math.max(0, 1000 - teamDailyWeedUsed).toLocaleString()}</b>회)
-                </div>
-              </div>
-            )}
-          </section>
+          <WeedGarden
+            supabase={supabase}
+            session={session}
+            teamWeedCount={currentTeamWeedCount}
+            onWeeded={handleWeeded}
+          />
         </>
       )}
 
@@ -1800,14 +1592,12 @@ export default function App() {
           supabase={supabase}
           teamConfig={TEAM_CONFIG}
           isMobile={isMobile}
-          pendingWithdrawCount={pendingWithdrawCount}
           onDataChanged={() => {
             fetchSchedules()
             fetchTeamScores()
             fetchTodayRaidStats()
             fetchUserProfiles()
             fetchPosts()
-            fetchPendingWithdrawCount()
           }}
         />
       )}
