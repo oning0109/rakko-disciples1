@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import Sprite from './Sprite'
+import { SPRITES } from './spriteData'
 
 // 🏰 솔로 던전 (덱빌딩 로그라이크)
 // - 전투 계산, 카드 뽑기, 보상, 점수는 전부 서버(site_dungeon_* 함수)가 합니다.
@@ -76,6 +78,27 @@ export default function DungeonRun({ supabase, session, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const busyRef = useRef(false)
+  const [heroAnim, setHeroAnim] = useState('idle')   // idle | attack | hurt
+  const [enemyFx, setEnemyFx] = useState('')         // '' | hit | lunge
+  const runRef = useRef(null)
+  const fxTimers = useRef([])
+  useEffect(() => { runRef.current = run }, [run])
+  useEffect(() => () => { fxTimers.current.forEach(clearTimeout) }, [])
+
+  // 카드를 냈을 때 / 적이 공격했을 때 잠깐 보여줄 연출 (결과는 이미 서버가 정한 값)
+  const triggerFx = (fn, prev, next) => {
+    if (!prev?.enemy || !next?.enemy) return
+    const later = (ms, f) => { fxTimers.current.push(setTimeout(f, ms)) }
+    if (fn === 'site_dungeon_play') {
+      if (next.enemy.hp < prev.enemy.hp || next.enemy.block < prev.enemy.block) {
+        setHeroAnim('attack'); setEnemyFx('hit')
+        later(450, () => setHeroAnim('idle')); later(380, () => setEnemyFx(''))
+      }
+    } else if (fn === 'site_dungeon_end_turn') {
+      if (prev.enemy.intent?.t === 'atk') { setEnemyFx('lunge'); later(320, () => setEnemyFx('')) }
+      if (next.hp < prev.hp) { setHeroAnim('hurt'); later(450, () => setHeroAnim('idle')) }
+    }
+  }
 
   const load = useCallback(async () => {
     if (!session) { setRun(null); setLoading(false); return }
@@ -107,6 +130,7 @@ export default function DungeonRun({ supabase, session, onChanged }) {
         return
       }
       if (data.ok === false && data.reason) alert(reasonText(data.reason))
+      triggerFx(fn, runRef.current, data)
       setRun(data)
       if (data.status === 'won' || data.status === 'dead') onChanged && onChanged()
     } finally {
@@ -179,7 +203,10 @@ export default function DungeonRun({ supabase, session, onChanged }) {
     const capped = (res.points ?? 0) < (res.points_wanted ?? 0)
     return shell(
       <div style={{ textAlign: 'center', padding: '8px 0' }}>
-        <div style={{ fontSize: '40px' }}>{res.victory ? '🏆' : '💀'}</div>
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}>
+          {res.victory && <span style={{ fontSize: '32px' }}>🏆</span>}
+          <Sprite sheet={SPRITES[res.victory ? 'hero_idle' : 'hero_dead']} size={96} loop={!!res.victory} fallback={res.victory ? '🏆' : '💀'} />
+        </div>
         <h3 style={{ margin: '6px 0', color: res.victory ? '#b45309' : '#991b1b' }}>
           {res.victory ? '잡초의 왕을 쓰러뜨렸어요!' : `${run.floor}층에서 쓰러졌어요`}
         </h3>
@@ -229,6 +256,7 @@ export default function DungeonRun({ supabase, session, onChanged }) {
   // ── 전투 ──
   return shell(
     <>
+      <style>{'@keyframes dgShake { 0%,100% { transform: translateX(0) } 20% { transform: translateX(6px) } 40% { transform: translateX(-6px) } 60% { transform: translateX(4px) } 80% { transform: translateX(-3px) } }'}</style>
       <div style={{ display: 'flex', gap: '4px', justifyContent: 'center', marginBottom: '10px', flexWrap: 'wrap' }}>
         {floorDots.map((f) => (
           <span key={f} style={{
@@ -242,7 +270,13 @@ export default function DungeonRun({ supabase, session, onChanged }) {
       {/* 적 */}
       <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '12px', marginBottom: '10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ fontSize: '46px', lineHeight: 1, fontFamily: EMOJI_FONT }}>{en.emoji}</div>
+          <div style={{
+            animation: enemyFx === 'hit' ? 'dgShake 0.35s' : undefined,
+            transform: enemyFx === 'lunge' ? 'translateX(-16px)' : 'none', transition: 'transform 0.12s',
+            filter: enemyFx === 'hit' ? 'brightness(1.8)' : 'none',
+          }}>
+            <Sprite sheet={SPRITES[`enemy_${en.id}`]} size={96} fallback={en.emoji} />
+          </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', gap: '6px', flexWrap: 'wrap' }}>
               <b style={{ fontSize: '14px', color: '#0f172a' }}>{en.name}</b>
@@ -259,7 +293,9 @@ export default function DungeonRun({ supabase, session, onChanged }) {
       </div>
 
       {/* 나 */}
-      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '10px 12px', marginBottom: '10px' }}>
+      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '10px 12px', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <Sprite sheet={SPRITES[`hero_${heroAnim}`]} size={64} loop={heroAnim === 'idle'} fallback="🌱" />
+        <div style={{ flex: 1, minWidth: 0 }}>
         <Bar value={run.hp} max={run.max_hp} color="#4ade80" label={`❤️ ${run.hp} / ${run.max_hp}`} />
         <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
           <Chip bg="#fef3c7" color="#b45309">⚡ 에너지 {run.energy} / {run.max_energy}</Chip>
@@ -268,6 +304,7 @@ export default function DungeonRun({ supabase, session, onChanged }) {
           <span style={{ marginLeft: 'auto', fontSize: '11px', color: '#94a3b8' }}>
             뽑을 {run.draw_count} · 버린 {run.discard_count} · {run.turn}턴
           </span>
+        </div>
         </div>
       </div>
 
