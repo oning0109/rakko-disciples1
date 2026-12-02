@@ -1068,6 +1068,7 @@ export default function App() {
           <DungeonRun
             supabase={supabase}
             session={session}
+            teamId={myTeamInfo?.team_id}
             onChanged={refreshScores}
           />
 
