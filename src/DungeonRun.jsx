@@ -72,7 +72,10 @@ function CardFace({ card, onClick, disabled, highlight }) {
   )
 }
 
-export default function DungeonRun({ supabase, session, onChanged }) {
+// 내 종족 전용 주인공 도트가 있으면 그걸, 없으면 기본 풀싹이를 씁니다
+const heroSheetOf = (teamId, state) => SPRITES[`hero_${teamId}_${state}`] || SPRITES[`hero_${state}`]
+
+export default function DungeonRun({ supabase, session, teamId, onChanged }) {
   const [run, setRun] = useState(null)       // 서버가 준 상태
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -205,7 +208,7 @@ export default function DungeonRun({ supabase, session, onChanged }) {
       <div style={{ textAlign: 'center', padding: '8px 0' }}>
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}>
           {res.victory && <span style={{ fontSize: '32px' }}>🏆</span>}
-          <Sprite sheet={SPRITES[res.victory ? 'hero_idle' : 'hero_dead']} size={96} loop={!!res.victory} fallback={res.victory ? '🏆' : '💀'} />
+          <Sprite sheet={heroSheetOf(teamId, res.victory ? 'idle' : 'dead')} size={96} loop={!!res.victory} fallback={res.victory ? '🏆' : '💀'} />
         </div>
         <h3 style={{ margin: '6px 0', color: res.victory ? '#b45309' : '#991b1b' }}>
           {res.victory ? '잡초의 왕을 쓰러뜨렸어요!' : `${run.floor}층에서 쓰러졌어요`}
@@ -294,7 +297,7 @@ export default function DungeonRun({ supabase, session, onChanged }) {
 
       {/* 나 */}
       <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '10px 12px', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <Sprite sheet={SPRITES[`hero_${heroAnim}`]} size={64} loop={heroAnim === 'idle'} fallback="🌱" />
+        <Sprite sheet={heroSheetOf(teamId, heroAnim)} size={64} loop={heroAnim === 'idle'} fallback="🌱" />
         <div style={{ flex: 1, minWidth: 0 }}>
         <Bar value={run.hp} max={run.max_hp} color="#4ade80" label={`❤️ ${run.hp} / ${run.max_hp}`} />
         <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
