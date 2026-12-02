@@ -13,7 +13,7 @@ const fmtLeft = (ms) => {
 
 export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWeeded }) {
   const [tiles, setTiles] = useState([])        // [{ slot, readyAt, golden }]
-  const [info, setInfo] = useState({ today: 0, cap: 150 })
+  const [info, setInfo] = useState({ today: 0, cap: 500 })
   const [problem, setProblem] = useState('')    // '' | 'no_team' | 'error'
   const [loading, setLoading] = useState(false)
   const [now, setNow] = useState(Date.now())
@@ -31,7 +31,7 @@ export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWee
     if (!data.ok) { setTiles([]); setProblem(data.reason === 'no_team' ? 'no_team' : 'error'); return }
     const base = Date.now()
     setTiles((data.tiles || []).map((t) => ({ slot: t.slot, readyAt: base + t.ready_in * 1000, golden: !!t.golden })))
-    setInfo({ today: data.today || 0, cap: data.daily_cap || 150 })
+    setInfo({ today: data.today || 0, cap: data.daily_cap || 500 })
     setProblem('')
   }, [supabase, session?.user?.id])
 
@@ -45,7 +45,7 @@ export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWee
 
   // 카운트다운 (화면이 보일 때만)
   useEffect(() => {
-    const id = setInterval(() => { if (document.visibilityState === 'visible') setNow(Date.now()) }, 500)
+    const id = setInterval(() => { if (document.visibilityState === 'visible') setNow(Date.now()) }, 250)
     return () => clearInterval(id)
   }, [])
 
@@ -107,7 +107,7 @@ export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWee
       <div style={{ marginBottom: '10px' }}>
         <h2 style={{ margin: '0 0 4px 0', fontSize: '16px', color: '#166534' }}>🌱 오늘의 제초 수련</h2>
         <p style={{ margin: 0, color: '#15803d', fontSize: '13px' }}>
-          풀이 자라면 눌러서 뽑으세요. 자란 풀은 접속하지 않아도 쌓여요. 가끔 황금 풀(+10)이 나와요!
+          풀이 자라면 눌러서 뽑으세요. 가끔 황금 풀(+5)이 나와요!
         </p>
       </div>
 
