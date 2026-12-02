@@ -49,7 +49,6 @@ const SUB_TABS = [
   { id: 'schedules', label: '📅 일정' },
   { id: 'users', label: '👤 제자' },
   { id: 'teams', label: '🏰 종족' },
-  { id: 'chips', label: '💰 칩/출금' },
   { id: 'posts', label: '📝 게시글' },
   { id: 'logs', label: '📜 기록' },
 ]
@@ -77,7 +76,7 @@ const numOrUndefined = (v) => {
   return Number.isFinite(n) ? Math.trunc(n) : undefined
 }
 
-export default function AdminPanel({ supabase, teamConfig, isMobile, onDataChanged, pendingWithdrawCount = 0 }) {
+export default function AdminPanel({ supabase, teamConfig, isMobile, onDataChanged }) {
   const [tab, setTab] = useState('schedules')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -128,11 +127,6 @@ export default function AdminPanel({ supabase, teamConfig, isMobile, onDataChang
             }}
           >
             {t.label}
-            {t.id === 'chips' && pendingWithdrawCount > 0 && (
-              <span style={{ marginLeft: '6px', background: '#dc2626', color: '#fff', borderRadius: '10px', padding: '1px 7px', fontSize: '11px', fontWeight: '800' }}>
-                {pendingWithdrawCount}
-              </span>
-            )}
           </button>
         ))}
       </div>
@@ -140,7 +134,6 @@ export default function AdminPanel({ supabase, teamConfig, isMobile, onDataChang
       {tab === 'schedules' && <SchedulesTab supabase={supabase} callRpc={callRpc} busy={busy} isMobile={isMobile} />}
       {tab === 'users' && <UsersTab supabase={supabase} callRpc={callRpc} busy={busy} teamConfig={teamConfig} isMobile={isMobile} />}
       {tab === 'teams' && <TeamsTab supabase={supabase} callRpc={callRpc} busy={busy} teamConfig={teamConfig} />}
-      {tab === 'chips' && <ChipsTab supabase={supabase} callRpc={callRpc} busy={busy} teamConfig={teamConfig} isMobile={isMobile} />}
       {tab === 'posts' && <PostsTab supabase={supabase} callRpc={callRpc} busy={busy} teamConfig={teamConfig} />}
       {tab === 'logs' && <LogsTab supabase={supabase} />}
     </section>
@@ -621,164 +614,6 @@ function LogsTab({ supabase }) {
           ))}
         </div>
       )}
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------
-// 💰 칩 / 출금 / 베팅 관리
-// ---------------------------------------------------------------
-const fmtN = (n) => Number(n || 0).toLocaleString()
-const fmtTime = (epoch) => (epoch
-  ? new Date(epoch * 1000).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-  : '-')
-
-function ChipsTab({ supabase, callRpc, busy, teamConfig, isMobile }) {
-  const [pending, setPending] = useState([])
-  const [history, setHistory] = useState([])
-  const [wallets, setWallets] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [copied, setCopied] = useState('')
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    const [p, paid, rej, w] = await Promise.all([
-      supabase.rpc('admin_list_withdrawals', { p_status: 'pending' }),
-      supabase.rpc('admin_list_withdrawals', { p_status: 'paid' }),
-      supabase.rpc('admin_list_withdrawals', { p_status: 'rejected' }),
-      supabase.rpc('admin_list_chip_wallets', { p_limit: 30 }),
-    ])
-    const err = p.error || paid.error || rej.error || w.error
-    setError(err ? err.message : '')
-    setPending([...(p.data || [])].sort((a, b) => a.id - b.id)) // 오래된 요청부터
-    setHistory([...(paid.data || []), ...(rej.data || [])].sort((a, b) => b.id - a.id).slice(0, 20))
-    setWallets(w.data || [])
-    setLoading(false)
-  }, [supabase])
-
-  useEffect(() => { load() }, [load])
-
-  const copy = async (key, text) => {
-    try {
-      await navigator.clipboard.writeText(String(text))
-      setCopied(key)
-      setTimeout(() => setCopied(''), 1500)
-    } catch (e) {
-      window.prompt('복사해서 사용하세요', String(text))
-    }
-  }
-
-  const markPaid = async (w) => {
-    const name = w.username || w.discord_id
-    const ok = window.confirm(
-      `LeaderBoard 에서 /경험치추가 로 ${name} 님에게 경험치 ${fmtN(w.amount)} 를 이미 지급하셨나요?\n\n[확인]을 누르면 '지급 완료'로 처리되고 되돌릴 수 없어요.`
-    )
-    if (!ok) return
-    const res = await callRpc('admin_handle_withdrawal', { p_id: w.id, p_action: 'paid', p_note: null }, `#${w.id} 지급 완료로 처리했습니다.`)
-    if (res.ok) load()
-  }
-
-  const reject = async (w) => {
-    const note = window.prompt(`#${w.id} 출금 신청을 거절하고 칩 ${fmtN(w.amount)} 를 환불해요.\n거절 사유(선택):`, '')
-    if (note === null) return
-    const res = await callRpc('admin_handle_withdrawal', { p_id: w.id, p_action: 'rejected', p_note: note || null }, `#${w.id} 거절하고 칩을 환불했습니다.`)
-    if (res.ok) load()
-  }
-
-  const adjust = async (w) => {
-    const raw = window.prompt(`${w.username || w.discord_id} 님의 칩을 얼마나 늘리거나 줄일까요?\n(예: 1000 또는 -500)  현재 ${fmtN(w.balance)}칩`, '')
-    if (raw === null || raw.trim() === '') return
-    const delta = Math.trunc(Number(raw.replace(/,/g, '')))
-    if (!Number.isFinite(delta) || delta === 0) { alert('0이 아닌 숫자를 입력해 주세요.'); return }
-    const note = window.prompt('사유 (기록에 남아요):', '') 
-    if (note === null) return
-    const res = await callRpc('admin_adjust_chips', { p_discord_id: w.discord_id, p_delta: delta, p_note: note || null }, `${w.username || w.discord_id} 님 칩을 ${delta > 0 ? '+' : ''}${fmtN(delta)} 조정했습니다.`)
-    if (res.ok) load()
-  }
-
-  const pendingTotal = pending.reduce((a, b) => a + Number(b.amount), 0)
-  const copyBtn = (key, text, label) => (
-    <button type="button" onClick={() => copy(key, text)} style={{ ...btn('#fff', '#475569', '1px solid #cbd5e1'), padding: '4px 8px', fontSize: '11px' }}>
-      {copied === key ? '✅ 복사됨' : label}
-    </button>
-  )
-
-  return (
-    <div>
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-        <button type="button" onClick={load} style={btn('#fff', '#475569', '1px solid #cbd5e1')}><RefreshCw size={13} /> 새로고침</button>
-        {error && <span style={{ fontSize: '12px', color: '#b91c1c' }}>불러오지 못했어요: {error}</span>}
-      </div>
-
-      {/* 출금 요청 */}
-      <div style={{ ...card, marginBottom: '12px', borderColor: pending.length > 0 ? '#fecaca' : '#e2e8f0' }}>
-        <div style={{ fontSize: '14px', fontWeight: '900', color: '#b91c1c', marginBottom: '4px' }}>
-          📤 처리 대기 중인 출금 신청 ({pending.length}건 · 합계 {fmtN(pendingTotal)})
-        </div>
-        <div style={{ fontSize: '11px', color: '#64748b', marginBottom: '8px', lineHeight: 1.5 }}>
-          순서: ① LeaderBoard 에서 <b>/경험치추가</b> 로 해당 유저에게 경험치를 지급 → ② 여기서 <b>지급 완료</b> 클릭. 지급할 수 없으면 <b>거절</b>을 누르면 칩이 환불돼요.
-        </div>
-        {loading ? <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>불러오는 중...</p> : pending.length === 0 ? (
-          <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>처리할 출금 신청이 없어요 🎉</p>
-        ) : pending.map((w) => (
-          <div key={w.id} style={{ padding: '10px 0', borderTop: '1px dashed #e2e8f0' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>
-                  #{w.id} · {w.username || '(이름 없음)'} <span style={{ color: '#b91c1c' }}>{fmtN(w.amount)}칩</span>
-                </div>
-                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
-                  신청 {fmtTime(w.requested_at)} · 디스코드 ID {w.discord_id}
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {copyBtn(`id-${w.id}`, w.discord_id, 'ID 복사')}
-                {copyBtn(`amt-${w.id}`, w.amount, '금액 복사')}
-                <button type="button" onClick={() => markPaid(w)} disabled={busy} style={btn('#16a34a')}>✅ 지급 완료</button>
-                <button type="button" onClick={() => reject(w)} disabled={busy} style={btn('#fef2f2', '#dc2626', '1px solid #fecdd3')}>거절(환불)</button>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <p style={{ margin: '0 0 12px', fontSize: '11px', color: '#64748b' }}>
-        ℹ️ 디스코드 봇의 내전 베팅 기능은 종료됐어요. 남아 있는 칩 출금 신청과 지갑 정리만 여기서 처리하면 돼요.
-      </p>
-
-      {/* 칩 지갑 */}
-      <div style={{ ...card, marginBottom: '12px' }}>
-        <div style={{ fontSize: '14px', fontWeight: '900', color: '#334155', marginBottom: '8px' }}>👛 칩 지갑 (상위 30)</div>
-        {wallets.length === 0 ? <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>아직 지갑이 없어요.</p> : wallets.map((w) => (
-          <div key={w.discord_id} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'center', padding: '6px 0', borderTop: '1px dashed #e2e8f0', flexWrap: 'wrap' }}>
-            <div style={{ minWidth: 0, fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>
-              {w.username || w.discord_id}
-              <span style={{ marginLeft: '8px', fontSize: '11px', fontWeight: '600', color: '#64748b' }}>충전 {fmtN(w.total_deposited)} · 출금 {fmtN(w.total_withdrawn)}</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <b style={{ fontSize: '13px', color: '#b45309' }}>{fmtN(w.balance)}칩</b>
-              <button type="button" onClick={() => adjust(w)} disabled={busy} style={{ ...btn('#fff', '#475569', '1px solid #cbd5e1'), padding: '4px 8px', fontSize: '11px' }}>조정</button>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* 처리 내역 */}
-      <div style={card}>
-        <div style={{ fontSize: '14px', fontWeight: '900', color: '#334155', marginBottom: '8px' }}>🗂️ 최근 처리한 출금 (20건)</div>
-        {history.length === 0 ? <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>아직 처리한 내역이 없어요.</p> : history.map((w) => (
-          <div key={w.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', padding: '5px 0', borderTop: '1px dashed #e2e8f0', fontSize: '12px', flexWrap: 'wrap' }}>
-            <span style={{ color: '#334155' }}>
-              #{w.id} {w.username || w.discord_id} · {fmtN(w.amount)}칩
-              {w.note ? <span style={{ color: '#94a3b8' }}> ({w.note})</span> : null}
-            </span>
-            <span style={chip(w.status === 'paid' ? '#dcfce7' : '#fee2e2', w.status === 'paid' ? '#166534' : '#b91c1c')}>
-              {w.status === 'paid' ? '지급 완료' : '거절·환불'} · {fmtTime(w.handled_at)}
-            </span>
-          </div>
-        ))}
-      </div>
     </div>
   )
 }
