@@ -10,6 +10,7 @@ import {
 import AdminPanel from './AdminPanel'
 import RaidGame from './RaidGame'
 import WeedGarden from './WeedGarden'
+import DungeonRun from './DungeonRun'
 import GambleBoard from './GambleBoard'
 import SeasonStats from './SeasonStats'
 
@@ -1064,6 +1065,12 @@ export default function App() {
       {/* ========================================================= */}
       {activeTab === 'training' && (
         <>
+          <DungeonRun
+            supabase={supabase}
+            session={session}
+            onChanged={refreshScores}
+          />
+
           <RaidGame
             supabase={supabase}
             session={session}
