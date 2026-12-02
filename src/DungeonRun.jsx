@@ -47,28 +47,47 @@ function Chip({ children, bg = '#f1f5f9', color = '#334155' }) {
   )
 }
 
-function CardFace({ card, onClick, disabled, highlight }) {
+// 🃏 카드: 뒷면(문양)에서 시작해 뒤집히며 앞면(그림 + 이름 + 효과)이 드러나요
+function CardFace({ card, onClick, disabled, highlight, revealed = true, delay = 0 }) {
   const attack = card.type === 'attack'
+  const art = SPRITES[`card_${card.id}`]
+  const face = { position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', borderRadius: '12px' }
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      style={{
-        position: 'relative', textAlign: 'center', padding: '10px 6px 8px', borderRadius: '12px', cursor: disabled ? 'default' : 'pointer',
-        border: highlight ? '2px solid #f59e0b' : attack ? '2px solid #fca5a5' : '2px solid #93c5fd',
-        background: attack ? '#fef2f2' : '#eff6ff', opacity: disabled ? 0.45 : 1,
-        fontFamily: EMOJI_FONT, minHeight: '112px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px',
-      }}
-    >
-      <span style={{
-        position: 'absolute', top: '-8px', left: '-6px', width: '24px', height: '24px', borderRadius: '50%',
-        background: '#1e293b', color: '#fff', fontSize: '13px', fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center',
-      }}>{card.cost}</span>
-      <span style={{ fontSize: '28px', lineHeight: 1.1 }}>{card.emoji}</span>
-      <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', fontFamily: 'inherit' }}>{card.name}</span>
-      <span style={{ fontSize: '11px', color: '#475569', lineHeight: 1.3, fontFamily: 'inherit' }}>{card.desc}</span>
-    </button>
+    <div style={{ perspective: '700px', height: '152px' }}>
+      <div style={{
+        position: 'relative', width: '100%', height: '100%', transformStyle: 'preserve-3d',
+        transform: revealed ? 'rotateY(0deg)' : 'rotateY(180deg)',
+        transition: 'transform 0.55s cubic-bezier(0.3, 0.7, 0.3, 1)', transitionDelay: `${revealed ? delay : 0}ms`,
+      }}>
+        <button
+          type="button"
+          onClick={onClick}
+          disabled={disabled}
+          style={{
+            ...face, textAlign: 'center', padding: '12px 6px 8px', cursor: disabled ? 'default' : 'pointer',
+            border: highlight ? '2px solid #f59e0b' : attack ? '2px solid #fca5a5' : '2px solid #93c5fd',
+            background: attack ? 'linear-gradient(#fff5f5, #fee2e2)' : 'linear-gradient(#f3f8ff, #dbeafe)',
+            opacity: disabled && revealed ? 0.5 : 1,
+            fontFamily: EMOJI_FONT, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
+          }}
+        >
+          <span style={{
+            position: 'absolute', top: '-8px', left: '-6px', width: '24px', height: '24px', borderRadius: '50%',
+            background: '#1e293b', color: '#fff', fontSize: '13px', fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>{card.cost}</span>
+          <Sprite sheet={art} size={64} fallback={card.emoji} />
+          <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', fontFamily: 'inherit' }}>{card.name}</span>
+          <span style={{ fontSize: '11px', color: '#475569', lineHeight: 1.3, fontFamily: 'inherit' }}>{card.desc}</span>
+        </button>
+        <div style={{
+          ...face, transform: 'rotateY(180deg)', border: '2px solid #86c98b',
+          background: 'repeating-linear-gradient(45deg, #1f3a2a 0 7px, #26503a 7px 14px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}>
+          <Sprite sheet={SPRITES.card_back} size={64} fallback="🌱" />
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -85,7 +104,15 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
   const [enemyFx, setEnemyFx] = useState('')         // '' | hit | lunge
   const runRef = useRef(null)
   const fxTimers = useRef([])
+  const [revealedKey, setRevealedKey] = useState('')   // 앞면이 공개된 턴의 식별자
   useEffect(() => { runRef.current = run }, [run])
+  const revealKey = run ? `${run.status}-${run.phase}-${run.floor}-${run.turn}` : ''
+  const revealed = revealKey !== '' && revealedKey === revealKey
+  useEffect(() => {
+    if (!revealKey) return undefined
+    const id = setTimeout(() => setRevealedKey(revealKey), 250)   // 뒷면을 잠깐 보여준 뒤 뒤집기 시작
+    return () => clearTimeout(id)
+  }, [revealKey])
   useEffect(() => () => { fxTimers.current.forEach(clearTimeout) }, [])
 
   // 카드를 냈을 때 / 적이 공격했을 때 잠깐 보여줄 연출 (결과는 이미 서버가 정한 값)
@@ -244,7 +271,7 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
           {(run.reward || []).map((c) => (
-            <CardFace key={c.i} card={c} onClick={() => pickReward(c.i)} disabled={busy} highlight />
+            <CardFace key={c.i} card={c} onClick={() => pickReward(c.i)} disabled={busy || !revealed} highlight revealed={revealed} delay={c.i * 180} />
           ))}
         </div>
         <div style={{ textAlign: 'center', marginTop: '12px' }}>
@@ -314,7 +341,7 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
       {/* 손패 */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(92px, 1fr))', gap: '10px', margin: '14px 4px 12px' }}>
         {(run.hand || []).map((c) => (
-          <CardFace key={`${c.i}-${c.id}`} card={c} onClick={() => playCard(c.i)} disabled={busy || c.cost > run.energy} />
+          <CardFace key={`${c.i}-${c.id}`} card={c} onClick={() => playCard(c.i)} disabled={busy || !revealed || c.cost > run.energy} revealed={revealed} delay={c.i * 110} />
         ))}
         {(run.hand || []).length === 0 && <div style={{ color: '#94a3b8', fontSize: '13px', textAlign: 'center', gridColumn: '1 / -1' }}>손패가 비었어요. 턴을 끝내세요.</div>}
       </div>
