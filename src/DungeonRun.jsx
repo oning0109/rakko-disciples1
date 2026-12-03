@@ -7,7 +7,7 @@ import { SPRITES } from './spriteData'
 // - 화면은 서버가 준 상태를 그리고, "어떤 카드를 낼지 / 턴 종료 / 보상 선택"만 서버에 보냅니다.
 // - 이 파일의 연출(흔들림, 데미지 숫자, 효과음)은 전부 "이미 서버가 정한 결과"를 보여주기만 합니다.
 
-const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'
+export const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'
 
 // ───────── 효과음 (파일 없이 브라우저가 직접 만드는 짧은 소리) ─────────
 let _ac = null
@@ -29,7 +29,7 @@ function tone({ f = 440, to = null, d = 0.1, type = 'square', v = 0.04, at = 0 }
     o.start(t0); o.stop(t0 + d + 0.02)
   } catch (e) { /* 소리가 안 나도 게임은 계속 */ }
 }
-const SFX = {
+export const SFX = {
   flip: () => tone({ f: 520, to: 780, d: 0.07, type: 'triangle', v: 0.035 }),
   atk: () => { tone({ f: 320, to: 80, d: 0.15, type: 'sawtooth', v: 0.05 }); tone({ f: 950, to: 220, d: 0.06, v: 0.03 }) },
   block: () => { tone({ f: 190, d: 0.1, type: 'triangle', v: 0.06 }); tone({ f: 380, d: 0.09, type: 'triangle', v: 0.04, at: 0.05 }) },
@@ -47,9 +47,9 @@ const THEMES = {
   deep:  { bg: 'linear-gradient(#1e2236, #0d101c)', floor: 'linear-gradient(#171a2b, #090b14)', edge: '#3b4a82', glow: 'rgba(120,160,255,0.35)' },
   boss:  { bg: 'linear-gradient(#3a1520, #14070b)', floor: 'linear-gradient(#2c0f18, #0f0508)', edge: '#a3324a', glow: 'rgba(255,70,90,0.5)' },
 }
-const themeOf = (floor) => (floor >= 10 ? THEMES.boss : floor === 5 ? THEMES.mid : floor >= 6 ? THEMES.deep : THEMES.upper)
+export const themeOf = (floor) => (floor >= 10 ? THEMES.boss : floor === 5 ? THEMES.mid : floor >= 6 ? THEMES.deep : THEMES.upper)
 
-const intentView = (it) => {
+export const intentView = (it) => {
   if (!it) return { icon: '…', text: '', bg: '#f1f5f9', bd: '#cbd5e1', fg: '#334155', label: '' }
   if (it.t === 'atk') return { icon: '⚔️', text: `${it.v}${it.h > 1 ? `×${it.h}` : ''}`, bg: '#fee2e2', bd: '#ef4444', fg: '#991b1b', label: '공격' }
   if (it.t === 'def') return { icon: '🛡️', text: `${it.v}`, bg: '#dbeafe', bd: '#3b82f6', fg: '#1d4ed8', label: '방어' }
@@ -57,7 +57,7 @@ const intentView = (it) => {
   return { icon: '…', text: '', bg: '#f1f5f9', bd: '#cbd5e1', fg: '#334155', label: '' }
 }
 
-const reasonText = (r) => {
+export const reasonText = (r) => {
   switch (r) {
     case 'not_logged_in': return '로그인이 필요해요.'
     case 'no_profile': return '프로필을 찾을 수 없어요. 디스코드로 로그인한 뒤 채팅을 한 번 남겨주세요.'
@@ -69,7 +69,7 @@ const reasonText = (r) => {
 }
 
 // 체력 막대: 줄어들 때 흰 잔상이 천천히 따라와서 "얼마나 깎였는지" 한눈에 보여요
-function Bar({ value, max, color, label, h = 16 }) {
+export function Bar({ value, max, color, label, h = 16 }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0
   return (
     <div style={{ position: 'relative', height: `${h}px`, background: 'rgba(2,6,23,0.75)', border: '1px solid rgba(255,255,255,0.28)', borderRadius: `${h / 2}px`, overflow: 'hidden' }}>
@@ -82,7 +82,7 @@ function Bar({ value, max, color, label, h = 16 }) {
   )
 }
 
-function Chip({ children, bg = '#f1f5f9', color = '#334155' }) {
+export function Chip({ children, bg = '#f1f5f9', color = '#334155' }) {
   return (
     <span style={{ fontSize: '11px', fontWeight: 800, padding: '2px 8px', borderRadius: '10px', background: bg, color, whiteSpace: 'nowrap' }}>
       {children}
@@ -91,7 +91,7 @@ function Chip({ children, bg = '#f1f5f9', color = '#334155' }) {
 }
 
 // 🃏 카드: 뒷면(문양)에서 시작해 뒤집히며 앞면(그림 + 이름 + 효과)이 드러나요
-function CardFace({ card, onClick, disabled, highlight, revealed = true, delay = 0, afford = true }) {
+export function CardFace({ card, onClick, disabled, highlight, revealed = true, delay = 0, afford = true }) {
   const attack = card.type === 'attack'
   const art = SPRITES[`card_${card.id}`]
   const face = { position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', borderRadius: '12px' }
@@ -146,7 +146,20 @@ function CardFace({ card, onClick, disabled, highlight, revealed = true, delay =
 }
 
 // 내 종족 전용 주인공 도트가 있으면 그걸, 없으면 기본 풀싹이를 씁니다
-const heroSheetOf = (teamId, state) => SPRITES[`hero_${teamId}_${state}`] || SPRITES[`hero_${state}`]
+export const heroSheetOf = (teamId, state) => SPRITES[`hero_${teamId}_${state}`] || SPRITES[`hero_${state}`]
+
+export const DG_STYLES = `
+    @keyframes dgShake { 0%,100% { transform: translateX(0) } 20% { transform: translateX(6px) } 40% { transform: translateX(-6px) } 60% { transform: translateX(4px) } 80% { transform: translateX(-3px) } }
+    @keyframes dgFloat { 0% { opacity: 0; transform: translateY(6px) scale(0.6) } 15% { opacity: 1; transform: translateY(-4px) scale(1.25) } 100% { opacity: 0; transform: translateY(-50px) scale(1) } }
+    @keyframes dgFade { 0% { opacity: 1 } 100% { opacity: 0 } }
+    @keyframes dgBanner { 0% { opacity: 0; transform: translateY(12px) scale(0.92) } 15% { opacity: 1; transform: translateY(0) scale(1) } 80% { opacity: 1 } 100% { opacity: 0; transform: translateY(-6px) } }
+    @keyframes dgBob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-3px) } }
+    @keyframes dgPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(251,191,36,0.7) } 50% { box-shadow: 0 0 0 8px rgba(251,191,36,0) } }
+    @keyframes dgFlicker { 0%,100% { opacity: 0.55 } 35% { opacity: 0.9 } 60% { opacity: 0.65 } 80% { opacity: 0.85 } }
+    .dg-card { transition: transform 0.12s; }
+    .dg-card:not(:disabled):hover { transform: translateY(-5px); }
+    .dg-card:not(:disabled):active { transform: translateY(-8px) scale(1.04); }
+  `
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -300,30 +313,18 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
     call('site_dungeon_abandon')
   }
 
-  const STYLES = `
-    @keyframes dgShake { 0%,100% { transform: translateX(0) } 20% { transform: translateX(6px) } 40% { transform: translateX(-6px) } 60% { transform: translateX(4px) } 80% { transform: translateX(-3px) } }
-    @keyframes dgFloat { 0% { opacity: 0; transform: translateY(6px) scale(0.6) } 15% { opacity: 1; transform: translateY(-4px) scale(1.25) } 100% { opacity: 0; transform: translateY(-50px) scale(1) } }
-    @keyframes dgFade { 0% { opacity: 1 } 100% { opacity: 0 } }
-    @keyframes dgBanner { 0% { opacity: 0; transform: translateY(12px) scale(0.92) } 15% { opacity: 1; transform: translateY(0) scale(1) } 80% { opacity: 1 } 100% { opacity: 0; transform: translateY(-6px) } }
-    @keyframes dgBob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-3px) } }
-    @keyframes dgPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(251,191,36,0.7) } 50% { box-shadow: 0 0 0 8px rgba(251,191,36,0) } }
-    @keyframes dgFlicker { 0%,100% { opacity: 0.55 } 35% { opacity: 0.9 } 60% { opacity: 0.65 } 80% { opacity: 0.85 } }
-    .dg-card { transition: transform 0.12s; }
-    .dg-card:not(:disabled):hover { transform: translateY(-5px); }
-    .dg-card:not(:disabled):active { transform: translateY(-8px) scale(1.04); }
-  `
 
   const shell = (children, dark = false) => (
     <section className="card" style={{
       background: dark ? 'linear-gradient(#0f172a, #111827)' : '#f8fafc',
       borderColor: dark ? '#1e293b' : '#cbd5e1', marginBottom: '16px',
     }}>
-      <style>{STYLES}</style>
+      <style>{DG_STYLES}</style>
       <div style={{ marginBottom: '10px' }}>
         <h2 style={{ margin: '0 0 4px 0', fontSize: '16px', color: dark ? '#f1f5f9' : '#1e293b' }}>🏰 던전 (솔로)</h2>
         {!dark && (
           <p style={{ margin: 0, color: '#64748b', fontSize: '13px' }}>
-            10층을 올라 잡초의 왕을 쓰러뜨리세요. 이긴 뒤엔 카드를 한 장 골라 덱을 키워요.
+            10층을 올라 잡초의 왕을 쓰러뜨리세요. 이긴 뒤엔 카드를 한 장 골라 덱을 키워요. (베타 · 아직 포인트는 주지 않아요)
           </p>
         )}
       </div>
@@ -343,11 +344,6 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
   }
   if (!run) return null
 
-  const daily = (color = '#64748b') => (
-    <span style={{ fontSize: '11px', color }}>
-      오늘 던전 포인트 {run.daily_points ?? 0} / {run.daily_points_cap ?? 60}
-    </span>
-  )
 
   // ── 런 없음 ──
   if (run.status === 'none') {
@@ -358,7 +354,6 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
         </button>
         <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
           {run.best?.score ? <Chip bg="#fef3c7" color="#b45309">최고 점수 {run.best.score}</Chip> : null}
-          {daily()}
         </div>
         <p style={{ margin: '12px 0 0', fontSize: '12px', color: '#64748b', lineHeight: 1.6 }}>
           매 턴 에너지 3으로 손패 5장 중에서 카드를 내요. 적 머리 위에 다음 행동이 보여요.<br />
@@ -371,7 +366,6 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
   // ── 끝난 런 ──
   if (run.status === 'won' || run.status === 'dead') {
     const res = run.result || {}
-    const capped = (res.points ?? 0) < (res.points_wanted ?? 0)
     return shell(
       <div style={{ textAlign: 'center', padding: '8px 0' }}>
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}>
@@ -384,16 +378,13 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
         <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap', margin: '8px 0' }}>
           <Chip bg="#dcfce7" color="#166534">클리어 {res.cleared}층</Chip>
           <Chip bg="#fef3c7" color="#b45309">점수 {res.score}</Chip>
-          <Chip bg="#dbeafe" color="#1d4ed8">+{res.points ?? 0} pt</Chip>
         </div>
-        {capped && <div style={{ fontSize: '11px', color: '#b45309', marginBottom: '6px' }}>오늘 던전 포인트 상한({res.daily_cap})에 도달해서 일부만 받았어요.</div>}
         <div style={{ margin: '8px auto', maxWidth: '420px', textAlign: 'left', fontSize: '12px', color: '#475569', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '8px 10px' }}>
           {(run.log || []).map((l, i) => <div key={i}>{l}</div>)}
         </div>
         <button type="button" onClick={start} disabled={busy} style={{ marginTop: '6px', background: '#1e293b', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: '12px', fontWeight: 800, cursor: 'pointer' }}>
           다시 도전
         </button>
-        <div style={{ marginTop: '8px' }}>{daily()}</div>
       </div>
     )
   }
@@ -598,7 +589,6 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
           포기
         </button>
       </div>
-      <div style={{ marginTop: '8px', textAlign: 'right' }}>{daily('#94a3b8')}</div>
     </>,
     true
   )
