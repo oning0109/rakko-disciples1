@@ -215,8 +215,8 @@ export default function App() {
   const [teams, setTeams] = useState([])
   const [allProfiles, setAllProfiles] = useState([])
 
-  // ⚔️ 오늘 자 종족별 레이드 점수/참여 인원 상태
-  const [todayRaidStats, setTodayRaidStats] = useState({})
+  // 순위표에서 종족 멤버 목록을 펼쳤는지
+  const [openTeams, setOpenTeams] = useState({})
   const rankingRefreshTimer = useRef(null)
 
   const [subjugationStatus, setSubjugationStatus] = useState('idle')
@@ -328,7 +328,6 @@ export default function App() {
     })
 
     fetchTeamScores()
-    fetchTodayRaidStats()
     fetchUserProfiles()
     fetchPosts()
     fetchSchedules()
@@ -346,22 +345,6 @@ export default function App() {
 
     if (data) {
       setMyTeamInfo(data)
-    }
-  }
-
-  // ⚔️ 오늘 레이드 종족별 참여 점수 불러오기
-  const fetchTodayRaidStats = async () => {
-    const { data, error } = await supabase.rpc('raid_get_state')
-    if (!error && data?.team_damage) {
-      const map = {}
-      data.team_damage.forEach((t) => {
-        map[t.team_id] = {
-          damage: t.damage || 0,
-          participants: t.participants || 0,
-          raid_points: t.raid_points || 0,
-        }
-      })
-      setTodayRaidStats(map)
     }
   }
 
@@ -959,106 +942,90 @@ export default function App() {
         <SeasonStats supabase={supabase} teamConfig={TEAM_CONFIG} isMobile={isMobile} />
       )}
 
-      {activeTab === 'home' && (
-        <section className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
-            <h2 style={{ margin: 0, fontSize: '17px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Trophy color="#f59e0b" size={20} /> 종족별 팀 순위
-            </h2>
-            <span style={{ fontSize: '11px', color: 'var(--text-muted)', background: '#f3f4f6', padding: '3px 6px', borderRadius: '6px' }}>
-              실시간 자동 집계
-            </span>
-          </div>
+      {activeTab === 'home' && (() => {
+        const topPts = Math.max(1, ...teams.map((t) => t.total_points || 0))
+        const MEDAL = ['🥇', '🥈', '🥉']
+        const BAR = ['#f59e0b', '#94a3b8', '#d97706']
+        const SHOW = 6
+        return (
+          <section className="card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '6px', marginBottom: '14px' }}>
+              <h2 style={{ margin: 0, fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Trophy color="#f59e0b" size={20} /> 종족별 순위
+              </h2>
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>이번 달 누적 포인트 · 자동 집계</span>
+            </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {teams.map((team, index) => {
-              const teamMembers = membersByTeam[team.team_id] || []
-
-              return (
-                <div 
-                  key={team.team_id} 
-                  style={{ 
-                    padding: '14px', 
-                    backgroundColor: index === 0 ? '#fafaf9' : '#f8fafc', 
-                    borderRadius: '12px',
-                    border: '1px solid #f1f5f9'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <div className={`rank-badge ${index === 0 ? 'rank-1' : index === 1 ? 'rank-2' : index === 2 ? 'rank-3' : 'rank-other'}`}>
-                        {index + 1}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {teams.map((team, index) => {
+                const members = membersByTeam[team.team_id] || []
+                const pts = team.total_points || 0
+                const pct = Math.max(2, Math.round((pts / topPts) * 100))
+                const open = !!openTeams[team.team_id]
+                const shown = open ? members : members.slice(0, SHOW)
+                const first = index === 0
+                return (
+                  <div key={team.team_id} style={{
+                    padding: '14px', borderRadius: '14px',
+                    background: first ? 'linear-gradient(#fffbeb, #fef3c7)' : '#f8fafc',
+                    border: first ? '1px solid #fcd34d' : '1px solid #e2e8f0',
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <div style={{ width: '34px', textAlign: 'center', fontSize: index < 3 ? '26px' : '16px', fontWeight: 900, color: '#64748b', flexShrink: 0 }}>
+                        {index < 3 ? MEDAL[index] : index + 1}
                       </div>
-
-                      <img 
-                        src={TEAM_CONFIG[team.team_id]?.image || RAKKO_MASTER_IMAGE} 
-                        alt={team.team_name} 
-                        style={{ 
-                          width: '32px', 
-                          height: '32px', 
-                          borderRadius: '50%', 
-                          border: '2px solid #e2e8f0',
-                          objectFit: 'cover',
-                          backgroundColor: '#fff'
-                        }} 
+                      <img
+                        src={TEAM_CONFIG[team.team_id]?.image || RAKKO_MASTER_IMAGE}
+                        alt={team.team_name}
+                        style={{ width: '44px', height: '44px', borderRadius: '50%', border: '2px solid #fff', boxShadow: '0 1px 4px rgba(0,0,0,0.18)', objectFit: 'cover', backgroundColor: '#fff', flexShrink: 0 }}
                       />
-
-                      <span style={{ fontWeight: '700', fontSize: '14px' }}>{team.team_name}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 800, fontSize: '15px', color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{team.team_name}</div>
+                        <div style={{ fontSize: '12px', color: '#64748b', marginTop: '1px' }}>제자 {members.length}명</div>
+                      </div>
+                      <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                        <span style={{ fontSize: '22px', fontWeight: 900, color: first ? '#b45309' : '#334155', letterSpacing: '-0.5px' }}>{pts.toLocaleString()}</span>
+                        <span style={{ fontSize: '12px', fontWeight: 700, color: '#94a3b8', marginLeft: '3px' }}>pt</span>
+                      </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '13px', flexWrap: 'wrap' }}>
-                      <span style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <MessageSquare size={13}/> {(team.weekly_chats || 0).toLocaleString()}회
-                      </span>
-                      <span style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        🌱 제초: {(team.weed_count || 0).toLocaleString()}회
-                      </span>
-                      {/* ⚔️ 오늘 레이드 참여 점수 표시 */}
-                      <span style={{ color: '#7c3aed', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '4px', background: '#f5f3ff', padding: '2px 8px', borderRadius: '8px', border: '1px solid #ddd6fe' }}>
-                        ⚔️ 레이드: +{(todayRaidStats[team.team_id]?.raid_points || 0).toLocaleString()} pt
-                        <span style={{ fontSize: '11px', color: '#6d28d9', fontWeight: '500' }}>({todayRaidStats[team.team_id]?.participants || 0}명)</span>
-                      </span>
-                      <span style={{ fontWeight: '800', color: '#d97706', fontSize: '15px' }}>
-                        {(team.total_points || 0).toLocaleString()} <span style={{ fontSize: '11px', fontWeight: '500' }}>pt</span>
-                      </span>
+                    <div style={{ height: '8px', borderRadius: '4px', background: first ? '#fde68a' : '#e2e8f0', margin: '12px 0 10px', overflow: 'hidden' }}>
+                      <div style={{ width: `${pct}%`, height: '100%', borderRadius: '4px', background: BAR[index] || '#64748b', transition: 'width 0.5s' }} />
                     </div>
-                  </div>
 
-                  <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dashed #e2e8f0', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '11px', fontWeight: '700', color: '#64748b', marginRight: '2px' }}>
-                      소속 제자 ({teamMembers.length}명):
-                    </span>
-
-                    {teamMembers.length === 0 ? (
-                      <span style={{ fontSize: '11px', color: '#94a3b8' }}>아직 소속된 제자가 없습니다.</span>
-                    ) : (
-                      teamMembers.map((member) => (
-                        <div 
-                          key={member.id || member.user_id || member.discord_id}
-                          onClick={() => handleOpenProfileModal(member.user_id, member.username, member.avatar_url)}
-                          style={{
-                            display: 'flex', alignItems: 'center', gap: '4px', background: '#fff',
-                            border: '1px solid #cbd5e1', padding: '3px 8px', borderRadius: '14px',
-                            cursor: 'pointer', fontSize: '11px', fontWeight: '600', color: '#334155'
-                          }}
-                          title={`${member.username} 제자 프로필 보기`}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      {members.length === 0 ? (
+                        <span style={{ fontSize: '12px', color: '#94a3b8' }}>아직 소속된 제자가 없습니다.</span>
+                      ) : (
+                        shown.map((member) => (
+                          <div
+                            key={member.id || member.user_id || member.discord_id}
+                            onClick={() => handleOpenProfileModal(member.user_id, member.username, member.avatar_url)}
+                            style={{ display: 'flex', alignItems: 'center', gap: '5px', background: '#fff', border: '1px solid #cbd5e1', padding: '3px 9px 3px 4px', borderRadius: '14px', cursor: 'pointer', fontSize: '12px', fontWeight: 600, color: '#334155' }}
+                            title={`${member.username} 제자 프로필 보기`}
+                          >
+                            <img src={member.avatar_url || RAKKO_MASTER_IMAGE} alt="" style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover' }} />
+                            <span>{member.username}</span>
+                          </div>
+                        ))
+                      )}
+                      {members.length > SHOW && (
+                        <button
+                          type="button"
+                          onClick={() => setOpenTeams((o) => ({ ...o, [team.team_id]: !o[team.team_id] }))}
+                          style={{ border: 'none', background: 'transparent', color: '#2563eb', fontSize: '12px', fontWeight: 800, cursor: 'pointer', padding: '3px 4px' }}
                         >
-                          <img 
-                            src={member.avatar_url || RAKKO_MASTER_IMAGE} 
-                            alt="" 
-                            style={{ width: '15px', height: '15px', borderRadius: '50%', objectFit: 'cover' }} 
-                          />
-                          <span>{member.username}</span>
-                        </div>
-                      ))
-                    )}
+                          {open ? '접기' : `+${members.length - SHOW}명 더보기`}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      )}
+                )
+              })}
+            </div>
+          </section>
+        )
+      })()}
 
       {/* ========================================================= */}
       {/* 📄 [PAGE 2] 🥋 수련의 전당 */}
@@ -1077,7 +1044,7 @@ export default function App() {
             session={session}
             teamConfig={TEAM_CONFIG}
             isMobile={isMobile}
-            onChanged={() => { refreshScores(); fetchTodayRaidStats() }}
+            onChanged={() => { refreshScores() }}
           />
 
           <section className="card" style={{ background: '#fef2f2', borderColor: '#fecdd3', marginBottom: '16px' }}>
@@ -1603,7 +1570,6 @@ export default function App() {
           onDataChanged={() => {
             fetchSchedules()
             fetchTeamScores()
-            fetchTodayRaidStats()
             fetchUserProfiles()
             fetchPosts()
           }}
