@@ -97,7 +97,7 @@ function CardFace({ card, onClick, disabled, highlight, revealed = true, delay =
   const face = { position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', borderRadius: '12px' }
   const dim = disabled && revealed
   return (
-    <div style={{ perspective: '700px', height: '150px' }}>
+    <div style={{ perspective: '700px', height: '164px' }}>
       <div style={{
         position: 'relative', width: '100%', height: '100%', transformStyle: 'preserve-3d',
         transform: revealed ? 'rotateY(0deg)' : 'rotateY(180deg)',
@@ -109,7 +109,7 @@ function CardFace({ card, onClick, disabled, highlight, revealed = true, delay =
           onClick={onClick}
           disabled={disabled}
           style={{
-            ...face, textAlign: 'center', padding: '14px 5px 8px', cursor: disabled ? 'default' : 'pointer',
+            ...face, textAlign: 'center', padding: '36px 5px 8px', cursor: disabled ? 'default' : 'pointer',
             border: highlight ? '2px solid #f59e0b' : attack ? '2px solid #f87171' : '2px solid #60a5fa',
             background: attack ? 'linear-gradient(#fff5f5, #fecaca)' : 'linear-gradient(#f3f8ff, #bfdbfe)',
             opacity: dim ? 0.55 : 1, filter: dim ? 'grayscale(0.65)' : 'none',
@@ -117,11 +117,13 @@ function CardFace({ card, onClick, disabled, highlight, revealed = true, delay =
             fontFamily: EMOJI_FONT, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
           }}
         >
-          <span style={{
-            position: 'absolute', top: '-9px', left: '-7px', width: '28px', height: '28px', borderRadius: '50%',
-            background: afford ? 'radial-gradient(circle at 35% 30%, #fde68a, #d97706)' : 'radial-gradient(circle at 35% 30%, #fca5a5, #b91c1c)',
-            color: '#1c1917', fontSize: '15px', fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: '2px solid #1e293b', boxShadow: '0 2px 4px rgba(0,0,0,0.4)',
+          <span title="필요한 에너지" style={{
+            position: 'absolute', top: '5px', left: '5px', width: '34px', height: '34px', borderRadius: '50%',
+            background: afford ? 'radial-gradient(circle at 35% 28%, #fef3c7, #f59e0b 60%, #b45309)' : 'radial-gradient(circle at 35% 28%, #fecaca, #ef4444 60%, #991b1b)',
+            color: afford ? '#1c1917' : '#fff', fontSize: '22px', fontWeight: 900, lineHeight: 1, fontFamily: 'inherit',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            border: '3px solid #fff', boxShadow: '0 0 0 2px #1e293b, 0 3px 6px rgba(0,0,0,0.5)',
+            textShadow: afford ? '0 1px 0 rgba(255,255,255,0.6)' : '0 1px 2px #000',
           }}>{card.cost}</span>
           <span style={{
             position: 'absolute', top: '4px', right: '5px', fontSize: '9px', fontWeight: 900, letterSpacing: '0.5px',
@@ -568,6 +570,7 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
       {/* ───── 더미 정보 ───── */}
       <div style={{ display: 'flex', justifyContent: 'space-between', margin: '10px 4px 0', fontSize: '11px', color: '#94a3b8' }}>
         <span>🂠 뽑을 {run.draw_count} · 버린 {run.discard_count}</span>
+        <span style={{ color: '#fbbf24', fontWeight: 900, fontSize: '12px' }}>⚡ 남은 에너지 {run.energy} / {run.max_energy}</span>
         <span>{run.turn}턴</span>
       </div>
 
