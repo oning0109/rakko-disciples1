@@ -30,6 +30,7 @@ function tone({ f = 440, to = null, d = 0.1, type = 'square', v = 0.04, at = 0 }
   } catch (e) { /* 소리가 안 나도 게임은 계속 */ }
 }
 export const SFX = {
+  kill: () => { tone({ f: 760, to: 90, d: 0.45, type: 'sawtooth', v: 0.05 }); [880, 1175, 1568].forEach((f, i) => tone({ f, d: 0.12, type: 'triangle', v: 0.035, at: 0.25 + i * 0.07 })) },
   flip: () => tone({ f: 520, to: 780, d: 0.07, type: 'triangle', v: 0.035 }),
   atk: () => { tone({ f: 320, to: 80, d: 0.15, type: 'sawtooth', v: 0.05 }); tone({ f: 950, to: 220, d: 0.06, v: 0.03 }) },
   block: () => { tone({ f: 190, d: 0.1, type: 'triangle', v: 0.06 }); tone({ f: 380, d: 0.09, type: 'triangle', v: 0.04, at: 0.05 }) },
@@ -145,6 +146,19 @@ export function CardFace({ card, onClick, disabled, highlight, revealed = true, 
   )
 }
 
+// 몬스터가 쓰러질 때 터지는 반짝임 + "처치!" 글자
+export function DeathBurst() {
+  const bits = [['✨', -46, -40], ['💥', 44, -34], ['⭐', -52, 6], ['✨', 50, 12], ['💫', -20, -58], ['⭐', 24, -56]]
+  return (
+    <div style={{ position: 'absolute', left: '50%', top: '45%', width: 0, height: 0, pointerEvents: 'none', zIndex: 8 }}>
+      {bits.map(([e, dx, dy], i) => (
+        <span key={i} style={{ position: 'absolute', left: '-9px', top: '-9px', fontSize: '18px', opacity: 0, fontFamily: EMOJI_FONT, '--dx': `${dx}px`, '--dy': `${dy}px`, animation: `dgBurst 0.9s ease-out ${i * 0.04}s forwards` }}>{e}</span>
+      ))}
+      <span style={{ position: 'absolute', left: 0, top: '-34px', whiteSpace: 'nowrap', fontSize: '20px', fontWeight: 900, color: '#fde68a', textShadow: '0 2px 0 #000, 0 0 8px #000', opacity: 0, animation: 'dgDefeatText 1.1s ease-out 0.1s forwards' }}>처치!</span>
+    </div>
+  )
+}
+
 // 내 종족 전용 주인공 도트가 있으면 그걸, 없으면 기본 풀싹이를 씁니다
 export const heroSheetOf = (teamId, state) => SPRITES[`hero_${teamId}_${state}`] || SPRITES[`hero_${state}`]
 
@@ -156,6 +170,9 @@ export const DG_STYLES = `
     @keyframes dgBob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-3px) } }
     @keyframes dgPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(251,191,36,0.7) } 50% { box-shadow: 0 0 0 8px rgba(251,191,36,0) } }
     @keyframes dgFlicker { 0%,100% { opacity: 0.55 } 35% { opacity: 0.9 } 60% { opacity: 0.65 } 80% { opacity: 0.85 } }
+    @keyframes dgDie { 0% { filter: brightness(2.4) saturate(0); transform: translateX(0) } 14% { transform: translateX(9px) } 28% { transform: translateX(-9px); filter: brightness(2) saturate(0.2) } 42% { transform: translateX(5px) scale(1.06) } 100% { transform: translateY(36px) scale(0.12) rotate(18deg); opacity: 0; filter: brightness(2.8) saturate(0) } }
+    @keyframes dgBurst { 0% { opacity: 0; transform: translate(0, 0) scale(0.4) } 20% { opacity: 1 } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.3) rotate(120deg) } }
+    @keyframes dgDefeatText { 0% { opacity: 0; transform: translate(-50%, 8px) scale(0.6) } 25% { opacity: 1; transform: translate(-50%, -6px) scale(1.2) } 100% { opacity: 0; transform: translate(-50%, -34px) scale(1) } }
     .dg-card { transition: transform 0.12s; }
     .dg-card:not(:disabled):hover { transform: translateY(-5px); }
     .dg-card:not(:disabled):active { transform: translateY(-8px) scale(1.04); }
@@ -252,9 +269,9 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
       if (it?.t === 'def' && ne) { const g = (ne.block || 0) - (pe.block || 0); if (g > 0) spawn('enemy', `+${g} 🛡️`, 'block') }
       if (it?.t === 'buff' && ne) { const g = (ne.str || 0) - (pe.str || 0); if (g > 0) spawn('enemy', `💪 +${g}`, 'buff') }
     }
-    if (next.status === 'won') later(500, () => sfx('win'))
+    if (next.status === 'won') later(1700, () => sfx('win'))
     else if (next.status === 'dead') later(500, () => sfx('lose'))
-    else if (next.phase === 'reward' && prev.phase !== 'reward') later(350, () => sfx('clear'))
+    else if (next.phase === 'reward' && prev.phase !== 'reward') later(1650, () => sfx('clear'))
   }
 
   const load = useCallback(async () => {
@@ -295,6 +312,16 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
         setBanner(null)
       } else {
         triggerFx(fn, runRef.current, data)
+      }
+      const before = runRef.current
+      const killed = fn === 'site_dungeon_play' && before?.enemy && before.enemy.hp > 0 && data.enemy && (data.phase === 'reward' || data.status === 'won')
+      if (killed) {
+        // 보상 화면으로 넘어가기 전에, 적이 쓰러지는 모습을 잠깐 보여줘요
+        setRun({ ...data, status: 'active', phase: 'fight', hand: before.hand, enemy: { ...data.enemy, hp: 0 } })
+        await sleep(430)
+        setEnemyFx('dead'); sfx('kill')
+        await sleep(1150)
+        setEnemyFx('')
       }
       setRun(data)
       if (data.status === 'won' || data.status === 'dead') onChanged && onChanged()
@@ -469,7 +496,7 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
 
         {/* 적 */}
         <div style={{ position: 'absolute', right: '5%', top: '36px', width: '150px', textAlign: 'center', zIndex: 3 }}>
-          <div className="dg-bob" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: iv.bg, border: `2px solid ${iv.bd}`, color: iv.fg, borderRadius: '12px', padding: '2px 10px', fontWeight: 900, fontSize: '16px', animation: 'dgBob 1.4s ease-in-out infinite', boxShadow: '0 2px 6px rgba(0,0,0,0.5)' }}>
+          <div className="dg-bob" style={{ display: 'inline-flex', opacity: enemyFx === 'dead' ? 0 : 1, transition: 'opacity 0.2s', alignItems: 'center', gap: '5px', background: iv.bg, border: `2px solid ${iv.bd}`, color: iv.fg, borderRadius: '12px', padding: '2px 10px', fontWeight: 900, fontSize: '16px', animation: 'dgBob 1.4s ease-in-out infinite', boxShadow: '0 2px 6px rgba(0,0,0,0.5)' }}>
             <span style={{ fontFamily: EMOJI_FONT }}>{iv.icon}</span>
             <span>{iv.text}</span>
             <span style={{ fontSize: '10px', fontWeight: 800, opacity: 0.8 }}>{iv.label}</span>
@@ -478,12 +505,13 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
             <div style={{ position: 'absolute', left: '50%', bottom: '2px', width: '84px', height: '14px', marginLeft: '-42px', borderRadius: '50%', background: 'rgba(0,0,0,0.45)', filter: 'blur(2px)' }} />
             <div style={{
               position: 'relative',
-              animation: enemyFx === 'hit' ? 'dgShake 0.35s' : undefined,
+              animation: enemyFx === 'hit' ? 'dgShake 0.35s' : enemyFx === 'dead' ? 'dgDie 1.1s ease-in forwards' : undefined,
               transform: enemyFx === 'lunge' ? 'translateX(-46px)' : 'none', transition: 'transform 0.12s',
-              filter: enemyFx === 'hit' ? 'brightness(1.9) saturate(0.6)' : 'drop-shadow(0 4px 4px rgba(0,0,0,0.5))',
+              filter: enemyFx === 'hit' ? 'brightness(1.9) saturate(0.6)' : enemyFx === 'dead' ? undefined : 'drop-shadow(0 4px 4px rgba(0,0,0,0.5))',
             }}>
               <Sprite sheet={SPRITES[`enemy_${en.id}`]} size={boss ? 112 : 100} fallback={en.emoji} />
             </div>
+            {enemyFx === 'dead' && <DeathBurst />}
             <div style={{ position: 'absolute', left: '50%', top: '30%' }}>{renderFloaters('enemy')}</div>
           </div>
           <div style={{ fontSize: '12px', fontWeight: 900, color: '#f8fafc', textShadow: '0 1px 2px #000', margin: '2px 0 3px' }}>{en.name}</div>
