@@ -235,7 +235,7 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
       <div style={{ textAlign: 'center', padding: '8px 0' }}>
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}>
           {res.victory && <span style={{ fontSize: '32px' }}>🏆</span>}
-          <Sprite sheet={heroSheetOf(teamId, res.victory ? 'idle' : 'dead')} size={96} loop={!!res.victory} fallback={res.victory ? '🏆' : '💀'} />
+          <Sprite sheet={heroSheetOf(teamId, res.victory ? 'idle' : 'dead')} size={128} loop={!!res.victory} fallback={res.victory ? '🏆' : '💀'} />
         </div>
         <h3 style={{ margin: '6px 0', color: res.victory ? '#b45309' : '#991b1b' }}>
           {res.victory ? '잡초의 왕을 쓰러뜨렸어요!' : `${run.floor}층에서 쓰러졌어요`}
@@ -305,7 +305,7 @@ export default function DungeonRun({ supabase, session, teamId, onChanged }) {
             transform: enemyFx === 'lunge' ? 'translateX(-16px)' : 'none', transition: 'transform 0.12s',
             filter: enemyFx === 'hit' ? 'brightness(1.8)' : 'none',
           }}>
-            <Sprite sheet={SPRITES[`enemy_${en.id}`]} size={96} fallback={en.emoji} />
+            <Sprite sheet={SPRITES[`enemy_${en.id}`]} size={128} fallback={en.emoji} />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', gap: '6px', flexWrap: 'wrap' }}>
