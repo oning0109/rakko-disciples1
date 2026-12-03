@@ -79,10 +79,22 @@ export default function RaidGame({ supabase, session, teamConfig = {}, isMobile,
     if (!s.ready) { s.hpDisplay = ratio; s.ready = true }
     s.defeated = data.status === 'defeated'
     if (data.boss?.image_url && s.imgUrl !== data.boss.image_url) {
-      const img = new Image()
-      img.src = data.boss.image_url
-      s.img = img
-      s.imgUrl = data.boss.image_url
+      const url = data.boss.image_url
+      s.imgUrl = url
+      s.img = null
+      // 외부 사이트 주소는 Referer 때문에 막히거나 가끔 실패해서, Referer 없이 불러오고 실패하면 다시 시도한다
+      const tryLoad = (n) => {
+        const img = new Image()
+        img.referrerPolicy = 'no-referrer'
+        img.decoding = 'async'
+        img.onload = () => { if (s.imgUrl === url) s.img = img }
+        img.onerror = () => {
+          if (s.imgUrl !== url || n >= 3) return
+          setTimeout(() => tryLoad(n + 1), 1500 * (n + 1))
+        }
+        img.src = n === 0 ? url : url + (url.includes('?') ? '&' : '?') + 'r=' + n
+      }
+      tryLoad(0)
     } else if (!data.boss?.image_url) {
       s.img = null
       s.imgUrl = ''
