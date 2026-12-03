@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Sprite from './Sprite'
 import { SPRITES } from './spriteData'
-import { Bar, CardFace, Chip, DG_STYLES, EMOJI_FONT, SFX, heroSheetOf, intentView, themeOf } from './DungeonRun'
+import { Bar, CardFace, Chip, DG_STYLES, DeathBurst, EMOJI_FONT, SFX, heroSheetOf, intentView, themeOf } from './DungeonRun'
 
 // 🤝 던전 파티 (협동, 최대 4명)
 // - 전투 계산은 전부 서버(site_party_* 함수)가 합니다. 화면은 2초마다 서버 상태를 받아 그리고,
@@ -43,6 +43,7 @@ export default function DungeonParty({ supabase, session, teamId }) {
   const [floaters, setFloaters] = useState([])
   const [pfx, setPfx] = useState({})              // 사람별 잠깐 연출: hurt | attack
   const [enemyFx, setEnemyFx] = useState('')
+  const [dying, setDying] = useState(false)       // 적이 쓰러지는 연출 중
   const [stageFx, setStageFx] = useState('')
   const [banner, setBanner] = useState(null)
   const [showLog, setShowLog] = useState(false)
@@ -54,6 +55,8 @@ export default function DungeonParty({ supabase, session, teamId }) {
   const roomRef = useRef(null)
   const verRef = useRef(null)
   const deadlineAt = useRef(null)
+  const holdRef = useRef(false)                  // 처치 연출 동안 새 상태를 잠시 붙잡아 둠
+  const pendingRef = useRef(null)
   const mutedRef = useRef(muted)
   const floaterId = useRef(0)
   const timers = useRef([])
@@ -113,15 +116,35 @@ export default function DungeonParty({ supabase, session, teamId }) {
       if (np.block > pp.block && sameFloor && next.turn === prev.turn) spawn(np.user_id, `+${np.block - pp.block} 🛡️`, 'block')
       if (np.str > pp.str && sameFloor) spawn(np.user_id, `💪 +${np.str - pp.str}`, 'buff')
     })
-    if (next.status === 'reward' && prev.status === 'fight') later(350, () => sfx('clear'))
-    if (next.status === 'won' && prev.status !== 'won') later(500, () => sfx('win'))
     if (next.status === 'dead' && prev.status !== 'dead') later(500, () => sfx('lose'))
   }
 
   const setDeadline = (sec) => { deadlineAt.current = sec == null ? null : Date.now() + sec * 1000 }
 
   const applyView = (next) => {
+    if (holdRef.current) { pendingRef.current = next; return }
     const prev = roomRef.current
+    const killed = prev && prev.code === next.code && prev.status === 'fight' && prev.enemy && prev.enemy.hp > 0
+      && ['reward', 'won'].includes(next.status) && next.floor === prev.floor && next.enemy
+    if (killed) {
+      // 보상 화면으로 넘어가기 전에, 적이 쓰러지는 모습을 잠깐 보여줘요 (내가 잡았든 다른 사람이 잡았든)
+      holdRef.current = true; setDying(true)
+      verRef.current = next.ver; setDeadline(null)
+      const hold = { ...next, status: 'fight', enemy: { ...next.enemy, hp: 0 }, my: { ...next.my, hand: prev.my?.hand || [] } }
+      roomRef.current = hold
+      setRoom(hold)
+      diffFx(prev, hold)
+      later(430, () => { if (roomRef.current === hold) { setEnemyFx('dead'); sfx('kill') } })
+      later(1600, () => {
+        holdRef.current = false; setDying(false); setEnemyFx('')
+        if (roomRef.current !== hold) return           // 그 사이에 방을 나갔다면 되살리지 않음
+        const n = pendingRef.current || next
+        pendingRef.current = null
+        roomRef.current = n; verRef.current = n.ver; setDeadline(n.deadline_in); setRoom(n)
+        later(250, () => sfx(n.status === 'won' ? 'win' : 'clear'))
+      })
+      return
+    }
     roomRef.current = next
     verRef.current = next.ver
     setDeadline(next.deadline_in)
@@ -130,6 +153,7 @@ export default function DungeonParty({ supabase, session, teamId }) {
   }
 
   const applyNone = (data) => {
+    holdRef.current = false; pendingRef.current = null; setDying(false); setEnemyFx('')
     roomRef.current = null; verRef.current = null; deadlineAt.current = null
     setRoom(null)
     setRooms(data?.rooms || [])
@@ -472,7 +496,7 @@ export default function DungeonParty({ supabase, session, teamId }) {
 
         {/* 적 */}
         <div style={{ position: 'absolute', left: '50%', top: '34px', width: '170px', marginLeft: '-85px', textAlign: 'center', zIndex: 3 }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: iv.bg, border: `2px solid ${iv.bd}`, color: iv.fg, borderRadius: '12px', padding: '2px 10px', fontWeight: 900, fontSize: '16px', animation: 'dgBob 1.4s ease-in-out infinite', boxShadow: '0 2px 6px rgba(0,0,0,0.5)' }}>
+          <div style={{ display: 'inline-flex', opacity: enemyFx === 'dead' ? 0 : 1, transition: 'opacity 0.2s', alignItems: 'center', gap: '5px', background: iv.bg, border: `2px solid ${iv.bd}`, color: iv.fg, borderRadius: '12px', padding: '2px 10px', fontWeight: 900, fontSize: '16px', animation: 'dgBob 1.4s ease-in-out infinite', boxShadow: '0 2px 6px rgba(0,0,0,0.5)' }}>
             <span style={{ fontFamily: EMOJI_FONT }}>{iv.icon}</span>
             <span>{iv.text}</span>
             <span style={{ fontSize: '10px', fontWeight: 800, opacity: 0.8 }}>{iv.label}</span>
@@ -486,12 +510,13 @@ export default function DungeonParty({ supabase, session, teamId }) {
             <div style={{ position: 'absolute', left: '50%', bottom: '2px', width: '84px', height: '14px', marginLeft: '-42px', borderRadius: '50%', background: 'rgba(0,0,0,0.45)', filter: 'blur(2px)' }} />
             <div style={{
               position: 'relative',
-              animation: enemyFx === 'hit' ? 'dgShake 0.35s' : undefined,
+              animation: enemyFx === 'hit' ? 'dgShake 0.35s' : enemyFx === 'dead' ? 'dgDie 1.1s ease-in forwards' : undefined,
               transform: enemyFx === 'lunge' ? 'translateY(26px) scale(1.12)' : 'none', transition: 'transform 0.12s',
-              filter: enemyFx === 'hit' ? 'brightness(1.9) saturate(0.6)' : 'drop-shadow(0 4px 4px rgba(0,0,0,0.5))',
+              filter: enemyFx === 'hit' ? 'brightness(1.9) saturate(0.6)' : enemyFx === 'dead' ? undefined : 'drop-shadow(0 4px 4px rgba(0,0,0,0.5))',
             }}>
               <Sprite sheet={SPRITES[`enemy_${en.id}`]} size={boss ? 112 : 100} fallback={en.emoji} />
             </div>
+            {enemyFx === 'dead' && <DeathBurst />}
             <div style={{ position: 'absolute', left: '50%', top: '30%' }}>{renderFloaters('enemy')}</div>
           </div>
           <div style={{ fontSize: '12px', fontWeight: 900, color: '#f8fafc', textShadow: '0 1px 2px #000', margin: '2px 0 3px' }}>{en.name}</div>
@@ -574,14 +599,14 @@ export default function DungeonParty({ supabase, session, teamId }) {
             {hand.map((c) => (
               <CardFace
                 key={`${c.i}-${c.id}`} card={c} onClick={() => playCard(c.i)}
-                disabled={busy || !revealed || c.cost > me.energy} afford={c.cost <= me.energy}
+                disabled={busy || dying || !revealed || c.cost > me.energy} afford={c.cost <= me.energy}
                 revealed={revealed} delay={c.i * 110}
               />
             ))}
             {hand.length === 0 && <div style={{ color: '#94a3b8', fontSize: '13px', textAlign: 'center', gridColumn: '1 / -1' }}>손패가 비었어요. 턴을 끝내세요.</div>}
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <button type="button" onClick={endTurn} disabled={busy} style={{
+            <button type="button" onClick={endTurn} disabled={busy || dying} style={{
               flex: 1, border: 'none', padding: '12px', borderRadius: '12px', fontWeight: 900, fontSize: '14px', cursor: 'pointer',
               background: canPlay ? '#334155' : 'linear-gradient(#fbbf24, #d97706)', color: canPlay ? '#e2e8f0' : '#1c1917',
               animation: canPlay || busy ? undefined : 'dgPulse 1.2s infinite',
