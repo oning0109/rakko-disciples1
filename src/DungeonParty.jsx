@@ -8,7 +8,7 @@ import { Bar, CardFace, Chip, DG_STYLES, DeathBurst, EMOJI_FONT, SFX, heroSheetO
 //   "카드 선택 / 턴 종료 / 보상 선택"만 보냅니다.
 // - 다른 사람이 낸 카드의 피해/회복 숫자는 "이전 상태와 새 상태를 비교"해서 보여줍니다.
 
-const TEAM_NAME = { rakko: '랏코', chiikawa: '치이카와', hachiware: '하치와레', usagi: '우사기', momonga: '모몽가', kurimanju: '카니', shisa: '시사' }
+const TEAM_NAME = { rakko: '랏코', chiikawa: '치이카와', hachiware: '하치와레', usagi: '우사기', momonga: '모몽가', kurimanju: '카니', shisa: '시사', anoko: '아노코' }
 
 const partyReason = (r) => {
   switch (r) {
