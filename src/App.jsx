@@ -24,7 +24,12 @@ const TEAM_CONFIG = {
   momonga: { name: '모몽가', image: '/momonga.png' },
   kurimanju: { name: '카니', image: '/kurimanju.png' },
   shisa: { name: '시사', image: '/shisa.png' },
+  // 🔜 공개 전 종족: soon:true 면 순위·게시판 선택에서 숨겨요. 오픈하는 날 soon 줄만 지우면 끝!
+  anoko: { name: '아노코', image: '/anoko.png', soon: true },
 }
+// 공개된 종족만 (순위·게시판 필터·글쓰기 선택용)
+const OPEN_TEAMS = Object.entries(TEAM_CONFIG).filter(([, info]) => !info.soon)
+const SOON_TEAMS = Object.entries(TEAM_CONFIG).filter(([, info]) => info.soon)
 
 const getTitleByPoints = (points = 0) => {
   if (points >= 200000) return { name: '👑 제초 썩은물', color: '#8b5cf6', bg: '#f3e8ff' }
@@ -943,7 +948,8 @@ export default function App() {
       )}
 
       {activeTab === 'home' && (() => {
-        const topPts = Math.max(1, ...teams.map((t) => t.total_points || 0))
+        const rankTeams = teams.filter((t) => !TEAM_CONFIG[t.team_id]?.soon)
+        const topPts = Math.max(1, ...rankTeams.map((t) => t.total_points || 0))
         const MEDAL = ['🥇', '🥈', '🥉']
         const BAR = ['#f59e0b', '#94a3b8', '#d97706']
         const SHOW = 6
@@ -957,7 +963,7 @@ export default function App() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {teams.map((team, index) => {
+              {rankTeams.map((team, index) => {
                 const members = membersByTeam[team.team_id] || []
                 const pts = team.total_points || 0
                 const pct = Math.max(2, Math.round((pts / topPts) * 100))
@@ -1022,6 +1028,20 @@ export default function App() {
                   </div>
                 )
               })}
+              {SOON_TEAMS.map(([id, info]) => (
+                <div key={id} style={{
+                  display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', borderRadius: '14px',
+                  background: '#f1f5f9', border: '1px dashed #cbd5e1',
+                }}>
+                  <div style={{ width: '34px', textAlign: 'center', fontSize: '18px', flexShrink: 0 }}>🔒</div>
+                  <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 900, color: '#94a3b8', flexShrink: 0 }}>?</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, fontSize: '15px', color: '#94a3b8' }}>{info.name}</div>
+                    <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '1px' }}>12월 25일 오픈</div>
+                  </div>
+                  <span style={{ fontSize: '11px', fontWeight: 800, color: '#64748b', background: '#e2e8f0', padding: '3px 9px', borderRadius: '10px', flexShrink: 0 }}>Coming soon</span>
+                </div>
+              ))}
             </div>
           </section>
         )
@@ -1162,7 +1182,7 @@ export default function App() {
             >
               <Users size={13} /> 전체보기
             </button>
-            {Object.entries(TEAM_CONFIG).map(([id, info]) => (
+            {OPEN_TEAMS.map(([id, info]) => (
               <button
                 type="button"
                 key={id}
@@ -1191,7 +1211,7 @@ export default function App() {
                   onChange={(e) => setPostTeam(e.target.value)}
                   style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', background: '#fff', fontWeight: '600' }}
                 >
-                  {Object.entries(TEAM_CONFIG).map(([id, info]) => (
+                  {OPEN_TEAMS.map(([id, info]) => (
                     <option key={id} value={id}>[{info.name}] 게시판</option>
                   ))}
                 </select>
