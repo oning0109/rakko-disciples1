@@ -9,7 +9,7 @@ import { Trophy, X } from 'lucide-react'
 const SEEN_KEY = 'rakko_season_seen'
 const TEAM_COLORS = {
   rakko: '#f59e0b', chiikawa: '#f472b6', hachiware: '#38bdf8', usagi: '#facc15',
-  momonga: '#a78bfa', kurimanju: '#fb923c', shisa: '#34d399',
+  momonga: '#a78bfa', kurimanju: '#fb923c', shisa: '#34d399', anoko: '#e2e8f0',
 }
 const teamColor = (id) => TEAM_COLORS[id] || '#94a3b8'
 const MEDALS = ['🥇', '🥈', '🥉']
