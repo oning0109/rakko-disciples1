@@ -1,46 +1,56 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react'
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react'
+import './App.css'
 import { supabase } from './supabaseClient'
-import { 
-  Trophy, LogIn, LogOut, MessageSquare, Send, 
-  Heart, User, Clock, Trash2, X, Users, Upload, MessageCircle, 
-  LayoutDashboard, Target, Swords, Gamepad2, FileText, 
-  Calendar as CalendarIcon, ChevronLeft, ChevronRight, RotateCcw,
-  Shield, ExternalLink, Download, CalendarPlus
+import {
+  LogIn, LogOut, Send, Heart, Clock, Trash2, X, Upload, MessageCircle,
+  ChevronLeft, ChevronRight, RotateCcw, Shield, ExternalLink, Download, CalendarPlus, ArrowLeft
 } from 'lucide-react'
-import AdminPanel from './AdminPanel'
-import RaidGame from './RaidGame'
-import WeedGarden from './WeedGarden'
-import DungeonHub from './DungeonHub'
-import GambleBoard from './GambleBoard'
 import SeasonStats from './SeasonStats'
+
+const AdminPanel = lazy(() => import('./AdminPanel'))
+const RaidGame = lazy(() => import('./RaidGame'))
+const WeedGarden = lazy(() => import('./WeedGarden'))
+const DungeonHub = lazy(() => import('./DungeonHub'))
+const GambleBoard = lazy(() => import('./GambleBoard'))
 
 const RAKKO_MASTER_IMAGE = '/rakko.png'
 
 const TEAM_CONFIG = {
-  rakko: { name: '랏코', image: '/rakko.png' },
-  chiikawa: { name: '치이카와', image: '/chiikawa.png' },
-  hachiware: { name: '하치와레', image: '/hachiware.png' },
-  usagi: { name: '우사기', image: '/usagi.png' },
-  momonga: { name: '모몽가', image: '/momonga.png' },
-  kurimanju: { name: '카니', image: '/kurimanju.png' },
-  shisa: { name: '시사', image: '/shisa.png' },
-  // 🔜 공개 전 종족: soon:true 면 순위·게시판 선택에서 숨겨요. 오픈하는 날 soon 줄만 지우면 끝!
-  anoko: { name: '아노코', image: '/anoko.png' },
+  rakko: { name: '랏코', image: '/rakko.png', accent: '#F4B942', pastel: '#FFF5D6' },
+  chiikawa: { name: '치이카와', image: '/chiikawa.png', accent: '#FF9BB0', pastel: '#FFEFF3' },
+  hachiware: { name: '하치와레', image: '/hachiware.png', accent: '#76BEF7', pastel: '#EAF6FF' },
+  usagi: { name: '우사기', image: '/usagi.png', accent: '#FFD15C', pastel: '#FFF9DE' },
+  momonga: { name: '모몽가', image: '/momonga.png', accent: '#B69CFF', pastel: '#F3EEFF' },
+  kurimanju: { name: '카니', image: '/kurimanju.png', accent: '#FFA570', pastel: '#FFF0E5' },
+  shisa: { name: '시사', image: '/shisa.png', accent: '#7BD389', pastel: '#EAF9EC' },
+  // 공개 전 종족: soon: true 면 순위·게시판 선택에서 숨겨요.
+  anoko: { name: '아노코', image: '/anoko.png', accent: '#C4B5A5', pastel: '#F7F2EC' },
 }
-// 공개된 종족만 (순위·게시판 필터·글쓰기 선택용)
+
 const OPEN_TEAMS = Object.entries(TEAM_CONFIG).filter(([, info]) => !info.soon)
 const SOON_TEAMS = Object.entries(TEAM_CONFIG).filter(([, info]) => info.soon)
 
+const RAKKO_QUOTES = [
+  '기본 자세가 제일 중요하다! 오늘도 사스마타는 잘 챙겼느냐?',
+  '수련이 끝나면 달콤한 딸기 파르페를 먹으러 가자꾸나.',
+  '풀이 무성하게 자랐군. 제초밭을 돌보며 마음을 다스려 보거라.',
+  '혼자서 버거운 괴수도 제자들이 힘을 합치면 거뜬히 토벌할 수 있다!',
+  '쉬는 것도 수련의 일부다. 따뜻한 차 한 잔 마시며 마을 회관도 둘러보거라.',
+]
+
 const getTitleByPoints = (points = 0) => {
-  if (points >= 200000) return { name: '👑 제초 썩은물', color: '#8b5cf6', bg: '#f3e8ff' }
-  if (points >= 100000) return { name: '⚔️ 특급 예초기', color: '#d97706', bg: '#fef3c7' }
-  if (points >= 50000) return { name: '🍨 파르페 중독자', color: '#ec4899', bg: '#fce7f3' }
-  if (points >= 10000) return { name: '🌱 1급 제초사', color: '#16a34a', bg: '#dcfce7' }
-  return { name: '🌱 견습 제자', color: '#64748b', bg: '#f1f5f9' }
+  if (points >= 200000) return { name: '특급 제초 달인', stamp: '특급', color: '#6B3FA0', bg: '#F3EAFF' }
+  if (points >= 100000) return { name: '사스마타 명수', stamp: '명수', color: '#B45309', bg: '#FFF3C4' }
+  if (points >= 50000) return { name: '파르페 단골손님', stamp: '단골', color: '#BE185D', bg: '#FFE4EE' }
+  if (points >= 10000) return { name: '제초 검정 1급', stamp: '1급', color: '#2F6B25', bg: '#E3F7D8' }
+  return { name: '견습 제초사', stamp: '견습', color: '#6E5643', bg: '#F5EFE6' }
 }
 
 // 옵치 점수 → 티어 (봇과 같은 기준: 등급 시작점 + 디비전당 100점)
-const OW_RANKS = [['브론즈', 500], ['실버', 1000], ['골드', 1500], ['플래티넘', 2000], ['에메랄드', 2500], ['다이아', 3000], ['마스터', 3500], ['그랜드마스터', 4000], ['챔피언', 4500]]
+const OW_RANKS = [
+  ['브론즈', 500], ['실버', 1000], ['골드', 1500], ['플래티넘', 2000],
+  ['에메랄드', 2500], ['다이아', 3000], ['마스터', 3500], ['그랜드마스터', 4000], ['챔피언', 4500]
+]
 const owTier = (mmr) => {
   const v = Number(mmr) || 0
   let [name, base] = OW_RANKS[0]
@@ -56,7 +66,6 @@ const getOwSummary = (profile) => {
   return `${OW_ROLE_LABEL[best]} ${owTier(profile[`${best}_mmr`])}`
 }
 
-// 팀 순위·멤버 칩에 필요한 컬럼만 (전체 * 대신) — 서버를 떠난 사람은 제외
 const PROFILE_LIST_COLUMNS = 'user_id, discord_id, username, avatar_url, team_id, points'
 
 const getMMDD = (dateStr) => {
@@ -122,13 +131,13 @@ const useIsMobile = (breakpoint = 640) => {
 }
 
 const CATEGORY_STYLE = {
-  '발로란트': { bg: '#ffe4e6', color: '#be123c' },
-  '오버워치': { bg: '#ffedd5', color: '#c2410c' },
-  '종합게임': { bg: '#dbeafe', color: '#1d4ed8' },
-  '술캠': { bg: '#ede9fe', color: '#6d28d9' },
-  '공구': { bg: '#dcfce7', color: '#15803d' },
+  '발로란트': { bg: '#FFE2E7', color: '#9E2A3B' },
+  '오버워치': { bg: '#FFE8CC', color: '#9A4A12' },
+  '종합게임': { bg: '#DCF0FF', color: '#1F5E8E' },
+  '술캠': { bg: '#ECE4FF', color: '#58389E' },
+  '공구': { bg: '#E2F6D5', color: '#2C6A24' },
 }
-const getCategoryStyle = (category) => CATEGORY_STYLE[category] || { bg: '#f1f5f9', color: '#475569' }
+const getCategoryStyle = (category) => CATEGORY_STYLE[category] || { bg: '#F5EFE6', color: '#5E4938' }
 
 const parseScheduleStart = (dateStr) => {
   const m = String(dateStr || '').trim().match(/(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/)
@@ -141,9 +150,9 @@ const getDDay = (dateStr) => {
   if (!st) return null
   const [ty, tm, td] = getKstToday().split('-').map(Number)
   const diff = Math.round((Date.UTC(st.y, st.mo - 1, st.d) - Date.UTC(ty, tm - 1, td)) / 86400000)
-  if (diff === 0) return { label: '오늘', bg: '#fee2e2', color: '#b91c1c' }
-  if (diff > 0) return { label: `D-${diff}`, bg: '#dbeafe', color: '#1d4ed8' }
-  return { label: '종료', bg: '#f1f5f9', color: '#94a3b8' }
+  if (diff === 0) return { label: '오늘!', bg: '#FFD6E0', color: '#9E2A3B', diff }
+  if (diff > 0) return { label: `D-${diff}`, bg: '#FFF2B8', color: '#7D4E12', diff }
+  return { label: '지남', bg: '#F3ECE2', color: '#8F7A68', diff }
 }
 
 const pad2 = (n) => String(n).padStart(2, '0')
@@ -210,17 +219,70 @@ const downloadIcs = (sch) => {
   URL.revokeObjectURL(url)
 }
 
+const TRAINING_SPOTS = [
+  {
+    id: 'weed',
+    title: '초록 제초밭',
+    badge: '텃밭 6칸',
+    desc: '무성해진 풀을 쏙쏙 뽑아요. 운이 좋으면 반짝이는 황금 풀이 자라나요!',
+    cta: '밭으로 가기',
+    bg: '#EDF9E6',
+    btnBg: '#A6E388',
+    tagBg: '#D3F2C2',
+  },
+  {
+    id: 'raid',
+    title: '대형 괴수 토벌대',
+    badge: '합동 레이드',
+    desc: '모든 종족 제자들이 힘을 합쳐 오늘 나타난 거대 괴수를 물리쳐요.',
+    cta: '토벌 합류하기',
+    bg: '#FFF0F3',
+    btnBg: '#FFB3C3',
+    tagBg: '#FFD8E1',
+  },
+  {
+    id: 'dungeon',
+    title: '이상한 동굴 던전',
+    badge: '솔로 · 4인 파티',
+    desc: '카드를 골라 덱을 꾸리고 10층 깊은 곳의 잡초왕에게 도전해 보세요.',
+    cta: '동굴 들어가기',
+    bg: '#F3EEFF',
+    btnBg: '#CEBFFF',
+    tagBg: '#E3DAFF',
+  },
+  {
+    id: 'subjugation',
+    title: '사스마타 순발력 훈련',
+    badge: '일일 보상 20회',
+    desc: '수풀 속에서 괴수가 불쑥 튀어나오는 순간 재빠르게 사스마타로 찌르기!',
+    cta: '훈련 시작하기',
+    bg: '#FFF6E3',
+    btnBg: '#FFD88A',
+    tagBg: '#FFEAB8',
+  },
+]
+
 export default function App() {
   const [session, setSession] = useState(null)
   const [activeTab, setActiveTab] = useState('home')
+  const [trainingSpot, setTrainingSpot] = useState(null) // null(간판 허브) | weed | raid | dungeon | subjugation
+  const [communityView, setCommunityView] = useState('board') // board | gamble
   const isMobile = useIsMobile()
   const [isAdmin, setIsAdmin] = useState(false)
-  const [communityView, setCommunityView] = useState('board') // board(게시판) | gamble(도박장)
+
+  // 스승 랏코 대사 & 말풍선 토스트 알림
+  const [quoteIdx, setQuoteIdx] = useState(0)
+  const [toast, setToast] = useState('')
+  const toastTimer = useRef(null)
+
+  const notify = (msg) => {
+    setToast(msg)
+    if (toastTimer.current) clearTimeout(toastTimer.current)
+    toastTimer.current = setTimeout(() => setToast(''), 3200)
+  }
 
   const [teams, setTeams] = useState([])
   const [allProfiles, setAllProfiles] = useState([])
-
-  // 순위표에서 종족 멤버 목록을 펼쳤는지
   const [openTeams, setOpenTeams] = useState({})
   const rankingRefreshTimer = useRef(null)
 
@@ -236,6 +298,8 @@ export default function App() {
   })
 
   const [posts, setPosts] = useState([])
+  const [postsLoaded, setPostsLoaded] = useState(false)
+  const [visiblePostCount, setVisiblePostCount] = useState(10)
   const [selectedTeamFilter, setSelectedTeamFilter] = useState('all')
   const [newTitle, setNewTitle] = useState('')
   const [newContent, setNewContent] = useState('')
@@ -249,12 +313,17 @@ export default function App() {
   const [expandedPostIds, setExpandedPostIds] = useState([])
   const [commentsMap, setCommentsMap] = useState({})
   const [commentInputs, setCommentInputs] = useState({})
-
-  const [likedPostIds, setLikedPostIds] = useState([]) // 서버(post_likes)에서 불러옴
+  const [likedPostIds, setLikedPostIds] = useState([])
 
   const [schedules, setSchedules] = useState([])
   const [currentDate, setCurrentDate] = useState(new Date())
   const [selectedDateStr, setSelectedDateStr] = useState(getKstToday())
+
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current)
+    if (subjugationTimer) clearTimeout(subjugationTimer)
+    if (rankingRefreshTimer.current) clearTimeout(rankingRefreshTimer.current)
+  }, [subjugationTimer])
 
   useEffect(() => {
     let cancelled = false
@@ -273,6 +342,21 @@ export default function App() {
   useEffect(() => {
     if (!isAdmin && activeTab === 'admin') setActiveTab('home')
   }, [isAdmin, activeTab])
+
+  // 커뮤니티 탭에 처음 들어갈 때만 게시글 목록 로딩 (초기 접속 최적화)
+  useEffect(() => {
+    if (activeTab === 'community' && !postsLoaded) {
+      fetchPosts()
+    }
+  }, [activeTab, postsLoaded])
+
+  // 사스마타 훈련 화면을 벗어나면 대기 타이머 정리
+  useEffect(() => {
+    if ((activeTab !== 'training' || trainingSpot !== 'subjugation') && subjugationStatus === 'waiting') {
+      if (subjugationTimer) clearTimeout(subjugationTimer)
+      setSubjugationStatus('idle')
+    }
+  }, [activeTab, trainingSpot, subjugationStatus, subjugationTimer])
 
   useEffect(() => {
     const syncUserProfile = async (currentSession) => {
@@ -297,7 +381,7 @@ export default function App() {
         if (existingProfile) {
           if (existingProfile.username !== username || (existingProfile.avatar_url || '') !== avatarUrl) {
             await supabase.from('user_profiles').update({
-              username: username,
+              username,
               avatar_url: avatarUrl
             }).or(`user_id.eq.${user.id},discord_id.eq.${discordId}`)
           }
@@ -310,13 +394,12 @@ export default function App() {
           await supabase.from('user_profiles').insert({
             user_id: user.id,
             discord_id: discordId,
-            username: username,
+            username,
             avatar_url: avatarUrl,
             points: 0,
             chat_count: 0
           })
         }
-        // 내가 누른 좋아요
         const likes = await supabase.rpc('site_my_likes')
         if (Array.isArray(likes.data)) setLikedPostIds(likes.data)
       } catch (err) {}
@@ -334,7 +417,6 @@ export default function App() {
 
     fetchTeamScores()
     fetchUserProfiles()
-    fetchPosts()
     fetchSchedules()
 
     return () => subscription.unsubscribe()
@@ -348,12 +430,9 @@ export default function App() {
       .eq('team_id', teamId)
       .maybeSingle()
 
-    if (data) {
-      setMyTeamInfo(data)
-    }
+    if (data) setMyTeamInfo(data)
   }
 
-  // 순위표는 20초에 한 번만 새로고침 (요청 수 절감)
   const scheduleRankingRefresh = () => {
     if (rankingRefreshTimer.current) return
     rankingRefreshTimer.current = setTimeout(() => {
@@ -363,14 +442,12 @@ export default function App() {
     }, 20000)
   }
 
-  // 🌱 타일 제초 성공 시: 내 종족 점수/순위만 가볍게 반영 (실제 점수는 서버가 이미 계산함)
   const handleWeeded = (res) => {
     setMyTeamInfo((prev) => prev ? { ...prev, total_points: res.team_points ?? prev.total_points, weed_count: res.team_weed_count ?? prev.weed_count } : prev)
     setTeams((prev) => prev.map((t) => (t.team_id === myTeamInfo?.team_id ? { ...t, total_points: res.team_points ?? t.total_points, weed_count: res.team_weed_count ?? t.weed_count } : t)))
     scheduleRankingRefresh()
   }
 
-  // 화면 표시용: 내 포인트가 바뀐 뒤 순위/멤버 목록 갱신 (레이드·도박장 공통)
   const refreshScores = () => {
     fetchTeamScores()
     fetchUserProfiles()
@@ -398,20 +475,18 @@ export default function App() {
       .from('posts')
       .select('*, comments(count)')
       .order('created_at', { ascending: false })
-    if (!error && data) setPosts(data)
+    if (!error && data) {
+      setPosts(data)
+      setPostsLoaded(true)
+    }
   }
 
   const fetchSchedules = async () => {
     try {
-      const { data: scheduleData, error: scheduleError } = await supabase
-        .from('schedules')
-        .select('*')
-        .order('event_date', { ascending: true })
-
-      const { data: profileData, error: profileError } = await supabase
-        .from('user_profiles')
-        .select('user_id, discord_id, username, avatar_url, birthday')
-        .not('birthday', 'is', null)
+      const [{ data: scheduleData, error: scheduleError }, { data: profileData, error: profileError }] = await Promise.all([
+        supabase.from('schedules').select('*').order('event_date', { ascending: true }),
+        supabase.from('user_profiles').select('user_id, discord_id, username, avatar_url, birthday').not('birthday', 'is', null),
+      ])
 
       let combinedSchedules = []
       if (!scheduleError && scheduleData) combinedSchedules = [...scheduleData]
@@ -484,7 +559,7 @@ export default function App() {
   }
 
   const handleStartSubjugation = () => {
-    if (!session) { alert('로그인이 필요한 수련입니다!'); return }
+    if (!session) { notify('로그인이 필요한 수련이다! 오른쪽 위에서 로그인해 다오.'); return }
     setSubjugationStatus('waiting')
     const randomDelay = Math.floor(Math.random() * 2000) + 1500
     const timer = setTimeout(() => {
@@ -497,7 +572,7 @@ export default function App() {
   const handleMonsterClick = async () => {
     if (subjugationStatus === 'waiting') {
       clearTimeout(subjugationTimer)
-      alert('⚠️ 몬스터가 나타나기 전에 너무 일찍 공격했습니다! 수련을 다시 시작해 주세요.')
+      notify('앗! 아직 수풀이 흔들리기만 했다. 괴수가 나온 뒤에 찔러야 한다!')
       setSubjugationStatus('idle')
       return
     }
@@ -506,15 +581,14 @@ export default function App() {
       const reactionTime = Date.now() - monsterStartTime
       setSubjugationStatus('finished')
       setSubjugationResult({ reactionTime, grade: '판정 중…', points: 0 })
-      // 등급·점수·하루 보상 횟수는 서버가 판정
       const { data, error } = await supabase.rpc('site_subjugation_reward', { p_ms: reactionTime })
       if (error || !data?.ok) {
         setSubjugationResult({ reactionTime, grade: '오류', points: 0, note: error?.message || '잠시 후 다시 시도해 주세요.' })
         return
       }
-      const note = data.reason === 'daily_limit' ? '오늘 보상 횟수를 다 써서 점수는 없어요 (연습 모드)'
-        : data.reason === 'too_fast' ? '너무 빨라요! 몬스터가 나온 뒤에 눌러 주세요.'
-        : (data.left !== undefined ? `오늘 남은 보상 횟수 ${data.left}회` : '')
+      const note = data.reason === 'daily_limit' ? '오늘 보상 횟수를 다 채웠구나! (연습 수련 모드)'
+        : data.reason === 'too_fast' ? '너무 성급했다! 괴수가 모습을 드러낸 뒤 눌러 다오.'
+        : (data.left !== undefined ? `오늘 남은 보상 수련 ${data.left}회` : '')
       setSubjugationResult({ reactionTime, grade: data.grade, points: data.points, note })
       if (data.points > 0) scheduleRankingRefresh()
     }
@@ -548,10 +622,10 @@ export default function App() {
 
   const handleCreateComment = async (postId, e) => {
     e.preventDefault()
-    if (!session) { alert('로그인이 필요한 기능입니다!'); return }
+    if (!session) { notify('로그인한 뒤에 댓글을 남길 수 있어요!'); return }
 
     const content = (commentInputs[postId] || '').trim()
-    if (!content) { alert('댓글 내용을 입력해 주세요.'); return }
+    if (!content) { notify('댓글 내용을 적어 주세요.'); return }
 
     const authorName = session.user.user_metadata?.full_name || session.user.user_metadata?.name || '무명 제자'
     const avatarUrl = session.user.user_metadata?.avatar_url || ''
@@ -562,12 +636,12 @@ export default function App() {
         user_id: session.user.id,
         author_name: authorName,
         avatar_url: avatarUrl,
-        content: content,
+        content,
       }
     ])
 
     if (error) {
-      alert('댓글 작성 중 오류가 발생했습니다: ' + error.message)
+      notify('댓글 등록에 실패했어요: ' + error.message)
     } else {
       setCommentInputs((prev) => ({ ...prev, [postId]: '' }))
       fetchCommentsForPost(postId)
@@ -578,14 +652,14 @@ export default function App() {
   const handleDeleteComment = async (commentId, postId, commentUserId) => {
     if (!session) return
     if (session.user.id !== commentUserId) {
-      alert('본인이 작성한 댓글만 삭제할 수 있습니다.')
+      notify('내가 적은 댓글만 지울 수 있어요.')
       return
     }
-    if (!window.confirm('이 댓글을 삭제하시겠습니까?')) return
+    if (!window.confirm('이 댓글을 지울까요?')) return
 
     const { error } = await supabase.from('comments').delete().eq('id', commentId)
     if (error) {
-      alert('삭제 중 오류가 발생했습니다: ' + error.message)
+      notify('삭제 중 문제가 생겼어요: ' + error.message)
     } else {
       fetchCommentsForPost(postId)
       fetchPosts()
@@ -595,8 +669,8 @@ export default function App() {
   const handleImageChange = (e) => {
     const file = e.target.files[0]
     if (!file) return
-    if (!file.type.startsWith('image/')) { alert('이미지 파일만 업로드할 수 있습니다.'); return }
-    if (file.size > 5 * 1024 * 1024) { alert('파일 크기는 5MB 이하만 업로드 가능합니다.'); return }
+    if (!file.type.startsWith('image/')) { notify('그림(이미지) 파일만 올릴 수 있어요.'); return }
+    if (file.size > 5 * 1024 * 1024) { notify('사진 크기는 5MB 이하만 올릴 수 있어요.'); return }
 
     setImageFile(file)
     setImagePreview(URL.createObjectURL(file))
@@ -609,8 +683,8 @@ export default function App() {
 
   const handleCreatePost = async (e) => {
     e.preventDefault()
-    if (!session) { alert('로그인이 필요한 기능입니다!'); return }
-    if (!newTitle.trim() || !newContent.trim()) { alert('제목과 내용을 모두 입력해 주세요.'); return }
+    if (!session) { notify('로그인한 뒤에 글을 남길 수 있어요!'); return }
+    if (!newTitle.trim() || !newContent.trim()) { notify('제목과 이야기를 모두 적어 주세요.'); return }
 
     setIsSubmitting(true)
     const authorName = session.user.user_metadata?.full_name || session.user.user_metadata?.name || '무명 제자'
@@ -623,7 +697,7 @@ export default function App() {
 
       const { error: uploadError } = await supabase.storage.from('post-images').upload(fileName, imageFile)
       if (uploadError) {
-        alert('이미지 업로드 실패: ' + uploadError.message)
+        notify('사진 업로드 실패: ' + uploadError.message)
         setIsSubmitting(false)
         return
       }
@@ -645,29 +719,32 @@ export default function App() {
 
     setIsSubmitting(false)
     if (error) {
-      alert('글 작성 중 오류가 발생했습니다: ' + error.message)
+      notify('글 작성 중 문제가 생겼어요: ' + error.message)
     } else {
       setNewTitle('')
       setNewContent('')
       setImageFile(null)
       setImagePreview(null)
+      notify('마을 회관 칠판에 새 글을 붙였어요!')
       fetchPosts()
     }
   }
 
   const handleDeletePost = async (postId, postUserId) => {
     if (!session) return
-    if (session.user.id !== postUserId) { alert('본인이 작성한 글만 삭제할 수 있습니다.'); return }
-    if (!window.confirm('정말 이 게시글을 삭제하시겠습니까?')) return
+    if (session.user.id !== postUserId) { notify('내가 쓴 글만 지울 수 있어요.'); return }
+    if (!window.confirm('정말 이 게시글을 지울까요?')) return
 
     const { error } = await supabase.from('posts').delete().eq('id', postId)
-    if (error) alert('삭제 중 오류가 발생했습니다: ' + error.message)
-    else fetchPosts()
+    if (error) notify('삭제 실패: ' + error.message)
+    else {
+      notify('게시글을 떼어냈어요.')
+      fetchPosts()
+    }
   }
 
   const handleLikePost = async (postId) => {
-    if (!session) { alert('로그인이 필요한 기능입니다!'); return }
-    // 1인 1회 토글 (서버가 개수를 다시 세서 돌려줌) — 목록 전체를 다시 불러오지 않는다
+    if (!session) { notify('로그인하면 하트를 누를 수 있어요!'); return }
     const { data, error } = await supabase.rpc('site_toggle_like', { p_post_id: postId })
     if (error || !data?.ok) return
     setLikedPostIds((prev) => (data.liked ? [...new Set([...prev, postId])] : prev.filter((id) => id !== postId)))
@@ -683,13 +760,19 @@ export default function App() {
 
   const handleLogout = async () => { await supabase.auth.signOut() }
 
-  const filteredPosts = selectedTeamFilter === 'all'
-    ? posts
-    : posts.filter((p) => p.team_id === selectedTeamFilter)
+  const filteredPosts = useMemo(() => (
+    selectedTeamFilter === 'all'
+      ? posts
+      : posts.filter((p) => p.team_id === selectedTeamFilter)
+  ), [posts, selectedTeamFilter])
+
+  const shownPosts = useMemo(
+    () => filteredPosts.slice(0, visiblePostCount),
+    [filteredPosts, visiblePostCount]
+  )
 
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
-
   const firstDayOfWeek = new Date(year, month, 1).getDay()
   const daysInMonth = new Date(year, month + 1, 0).getDate()
 
@@ -702,102 +785,118 @@ export default function App() {
     allProfiles.forEach((p) => { if (p.team_id) (map[p.team_id] = map[p.team_id] || []).push(p) })
     return map
   }, [allProfiles])
-  const selectedSchedules = schedules.filter((s) => isScheduleForDate(s, selectedDateStr))
+
   const kstTodayStr = getKstToday()
+  const selectedSchedules = useMemo(
+    () => schedules.filter((s) => isScheduleForDate(s, selectedDateStr)),
+    [schedules, selectedDateStr]
+  )
+
+  // 광장 상단에 띄워줄 오늘·다가오는 일정 (7일 이내 최대 2개)
+  const upcomingSchedules = useMemo(() => {
+    const todayMMDD = getMMDD(kstTodayStr)
+    const list = []
+    schedules.forEach((s) => {
+      const isBday = s.category && s.category.includes('생일')
+      if (isBday) {
+        if (getMMDD(s.event_date) === todayMMDD) list.push({ ...s, _diff: 0, _label: '오늘 생일!' })
+      } else {
+        const d = getDDay(s.event_date)
+        if (d && d.diff >= 0 && d.diff <= 7) list.push({ ...s, _diff: d.diff, _label: d.label })
+      }
+    })
+    return list.sort((a, b) => a._diff - b._diff).slice(0, 2)
+  }, [schedules, kstTodayStr])
+
+  const myProfileInList = useMemo(() => {
+    if (!session?.user?.id) return null
+    return allProfiles.find((p) => p.user_id === session.user.id) || null
+  }, [allProfiles, session?.user?.id])
 
   const renderScheduleCard = (sch) => {
     const isBirthday = sch.category && sch.category.includes('생일')
     const timeStr = !isBirthday ? getTimeStr(sch.event_date) : ''
     const dday = !isBirthday ? getDDay(sch.event_date) : null
     const catStyle = getCategoryStyle(sch.category)
-    const isPast = dday && dday.label === '종료'
+    const isPast = dday && dday.diff < 0
     const discordUrl = DISCORD_GUILD_ID && sch.discord_thread_id
       ? `https://discord.com/channels/${DISCORD_GUILD_ID}/${sch.discord_thread_id}`
       : null
     const googleUrl = !isBirthday ? buildGoogleCalendarUrl(sch) : null
 
-    const actionBtn = {
-      display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px',
-      padding: isMobile ? '9px 10px' : '6px 10px', borderRadius: '8px', fontSize: '12px', fontWeight: '700',
-      border: '1px solid #cbd5e1', background: '#fff', color: '#334155', cursor: 'pointer',
-      textDecoration: 'none', flex: isMobile ? '1 1 0' : '0 0 auto', whiteSpace: 'nowrap'
-    }
-
     return (
       <div
         key={sch.id}
+        className="ck-subcard-white"
         style={{
-          padding: '12px',
-          background: isBirthday ? '#fff5f5' : '#f8fafc',
-          borderRadius: '12px',
-          border: isBirthday ? '1px solid #fecdd3' : '1px solid #e2e8f0',
-          opacity: isPast ? 0.7 : 1
+          background: isBirthday ? '#FFF3F6' : '#FFFEFA',
+          opacity: isPast ? 0.72 : 1,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
           {isBirthday ? (
             <img
               src={sch.created_by_avatar || RAKKO_MASTER_IMAGE}
-              alt="생일자 프로필"
-              style={{ width: '40px', height: '40px', borderRadius: '50%', border: '2px solid #f43f5e', objectFit: 'cover', flexShrink: 0 }}
+              alt="생일자"
+              style={{ width: '44px', height: '44px', borderRadius: '50%', border: '2px solid var(--ck-ink)', objectFit: 'cover', flexShrink: 0, background: '#fff' }}
             />
           ) : (
-            <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: catStyle.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', flexShrink: 0 }}>
-              🎮
+            <div className="ck-title" style={{
+              width: '44px', height: '44px', borderRadius: '14px', background: catStyle.bg,
+              border: '2px solid var(--ck-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: '13px', color: catStyle.color, flexShrink: 0
+            }}>
+              {String(sch.category || '일정').slice(0, 2)}
             </div>
           )}
 
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: '14px', fontWeight: '800', color: '#0f172a', wordBreak: 'break-word', lineHeight: 1.35 }}>
-              {isBirthday ? '🎂 ' : ''}{sch.title}
+            <div className="ck-title" style={{ fontSize: '16px', color: 'var(--ck-ink)', wordBreak: 'break-word', lineHeight: 1.35 }}>
+              {sch.title}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }}>
-              {isBirthday ? (
-                <span style={{ fontSize: '11px', fontWeight: '800', padding: '2px 8px', borderRadius: '10px', background: '#fce7f3', color: '#be185d' }}>생일</span>
-              ) : (
-                <span style={{ fontSize: '11px', fontWeight: '800', padding: '2px 8px', borderRadius: '10px', background: catStyle.bg, color: catStyle.color }}>
-                  {sch.category || '기타'}
-                </span>
-              )}
+              <span className="ck-badge" style={{ background: isBirthday ? '#FFD9E5' : catStyle.bg, color: isBirthday ? '#9E2A4B' : catStyle.color }}>
+                {isBirthday ? '생일 축하' : (sch.category || '모임')}
+              </span>
               {timeStr && (
-                <span style={{ fontSize: '11px', fontWeight: '700', color: '#475569', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                  <Clock size={12} /> {timeStr}
+                <span className="ck-badge" style={{ background: '#FFFDF7' }}>
+                  <Clock size={11} /> {timeStr}
                 </span>
               )}
               {dday && (
-                <span style={{ fontSize: '11px', fontWeight: '800', padding: '2px 8px', borderRadius: '10px', background: dday.bg, color: dday.color }}>
+                <span className="ck-badge" style={{ background: dday.bg, color: dday.color }}>
                   {dday.label}
                 </span>
               )}
             </div>
 
             {sch.created_by_name && (
-              <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: '#64748b' }}>
+              <div style={{ marginTop: '7px', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', color: 'var(--ck-ink-soft)', fontWeight: 700 }}>
                 {sch.created_by_avatar && (
-                  <img src={sch.created_by_avatar} alt="" style={{ width: '14px', height: '14px', borderRadius: '50%' }} />
+                  <img src={sch.created_by_avatar} alt="" style={{ width: '16px', height: '16px', borderRadius: '50%', border: '1px solid var(--ck-ink)' }} />
                 )}
-                <span>등록: <b>{sch.created_by_name}</b></span>
+                <span>적어둔 제자: {sch.created_by_name}</span>
               </div>
             )}
           </div>
         </div>
 
         {(discordUrl || googleUrl) && (
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed #e2e8f0' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '11px', paddingTop: '10px', borderTop: '1.5px dashed var(--ck-line)' }}>
             {discordUrl && (
-              <a href={discordUrl} target="_blank" rel="noopener noreferrer" style={{ ...actionBtn, background: '#5865f2', borderColor: '#5865f2', color: '#fff' }}>
-                <ExternalLink size={13} /> 디스코드에서 보기
+              <a href={discordUrl} target="_blank" rel="noopener noreferrer" className="ck-btn ck-btn-sky" style={{ padding: '6px 12px', fontSize: '12px' }}>
+                <ExternalLink size={13} /> 디스코드 모임방
               </a>
             )}
             {googleUrl && (
-              <a href={googleUrl} target="_blank" rel="noopener noreferrer" style={actionBtn}>
+              <a href={googleUrl} target="_blank" rel="noopener noreferrer" className="ck-btn ck-btn-white" style={{ padding: '6px 12px', fontSize: '12px' }}>
                 <CalendarPlus size={13} /> 구글 캘린더
               </a>
             )}
             {googleUrl && (
-              <button type="button" onClick={() => downloadIcs(sch)} style={actionBtn}>
-                <Download size={13} /> .ics 저장
+              <button type="button" onClick={() => downloadIcs(sch)} className="ck-btn ck-btn-white" style={{ padding: '6px 12px', fontSize: '12px' }}>
+                <Download size={13} /> 일정 파일(.ics)
               </button>
             )}
           </div>
@@ -806,701 +905,979 @@ export default function App() {
     )
   }
 
-  // 💬 커뮤니티 상단 전환 버튼 (게시판 / 도박장)
   const communityToggle = (
     <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
-      {[['board', '📝 게시판', '#3b82f6'], ['gamble', '🎲 도박장', '#ea580c']].map(([id, label, color]) => (
-        <button
-          key={id}
-          type="button"
-          onClick={() => setCommunityView(id)}
-          style={{
-            flex: 1, padding: '9px 12px', borderRadius: '10px', fontSize: '13px', fontWeight: '800', cursor: 'pointer',
-            border: communityView === id ? `2px solid ${color}` : '1px solid #e2e8f0',
-            background: communityView === id ? `${color}14` : '#fff',
-            color: communityView === id ? color : '#64748b',
-          }}
-        >
-          {label}
-        </button>
-      ))}
+      {[
+        ['board', '마을 담벼락 (게시판)', '#FFE79B'],
+        ['gamble', '도토리 주사위장', '#FFD6E0'],
+      ].map(([id, label, bg]) => {
+        const active = communityView === id
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setCommunityView(id)}
+            className="ck-title"
+            style={{
+              flex: 1, padding: '10px 12px', borderRadius: '14px', fontSize: '14px', cursor: 'pointer',
+              border: '2px solid var(--ck-ink)',
+              background: active ? bg : '#FFFFFF',
+              color: active ? 'var(--ck-ink)' : 'var(--ck-ink-soft)',
+              boxShadow: active ? '0 2px 0 var(--ck-ink)' : '0 3px 0 var(--ck-ink)',
+              transform: active ? 'translateY(1px)' : 'none',
+            }}
+          >
+            {label}
+          </button>
+        )
+      })}
+    </div>
+  )
+
+  const lazyFallback = (
+    <div className="card" style={{ textAlign: 'center', padding: '32px 16px', background: '#FFFDF7' }}>
+      <div className="ck-title" style={{ fontSize: '16px', color: 'var(--ck-ink)' }}>잠시만 기다려 주세요…</div>
+      <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--ck-ink-soft)', fontWeight: 700 }}>마을 장비를 꺼내오고 있어요!</p>
     </div>
   )
 
   return (
-    <div style={{ maxWidth: '840px', margin: '0 auto', padding: isMobile ? '12px 10px' : '20px 16px' }}>
-      <style>{`
-        @media (max-width: 640px) {
-          .card { padding: 14px !important; }
-          input, select, textarea { font-size: 16px !important; }
-          button { touch-action: manipulation; }
-        }
-      `}</style>
-      
-      {/* 1. 상단 프로필 & 헤더 */}
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isMobile ? '14px' : '20px', gap: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <img 
-            src={RAKKO_MASTER_IMAGE} 
-            alt="스승 랏코" 
-            style={{ width: '48px', height: '48px', borderRadius: '14px', backgroundColor: '#fef3c7', padding: '3px', objectFit: 'cover' }} 
-          />
+    <div style={{ maxWidth: '840px', margin: '0 auto', padding: isMobile ? '12px 10px 36px' : '22px 16px 48px' }}>
+      {/* 1. 상단 마을 간판 헤더 */}
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isMobile ? '14px' : '18px', gap: '10px' }}>
+        <div
+          onClick={() => { setActiveTab('home'); setTrainingSpot(null) }}
+          style={{ display: 'flex', alignItems: 'center', gap: '11px', cursor: 'pointer' }}
+        >
+          <div style={{
+            width: isMobile ? '48px' : '54px', height: isMobile ? '48px' : '54px',
+            borderRadius: '18px', background: '#FFE79B', border: '2.5px solid var(--ck-ink)',
+            boxShadow: '0 3px 0 var(--ck-ink)', padding: '3px', flexShrink: 0, overflow: 'hidden'
+          }}>
+            <img
+              src={RAKKO_MASTER_IMAGE}
+              alt="스승 랏코"
+              style={{ width: '100%', height: '100%', borderRadius: '13px', objectFit: 'cover', background: '#fff' }}
+            />
+          </div>
           <div>
-            <h1 style={{ margin: 0, fontSize: isMobile ? '17px' : '20px', fontWeight: '800' }}>랏코와 제자들</h1>
-            <p style={{ margin: '2px 0 0 0', color: 'var(--text-muted)', fontSize: isMobile ? '11px' : '13px' }}>디스코드 커뮤니티 대시보드</p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <h1 className="ck-title" style={{ margin: 0, fontSize: isMobile ? '20px' : '24px', color: 'var(--ck-ink)' }}>
+                랏코와 제자들
+              </h1>
+              {!isMobile && <span className="ck-tape">제초 & 토벌 수련장</span>}
+            </div>
+            <p style={{ margin: '2px 0 0 0', color: 'var(--ck-ink-soft)', fontSize: isMobile ? '11px' : '12.5px', fontWeight: 700 }}>
+              오늘도 달콤한 파르페 한 입, 힘차게 수련해요!
+            </p>
           </div>
         </div>
 
         {session ? (
-          <div 
+          <div
             onClick={() => handleOpenProfileModal(session.user.id, session.user.user_metadata?.full_name, session.user.user_metadata?.avatar_url)}
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#fff', padding: '6px 12px', borderRadius: '30px', boxShadow: '0 2px 8px rgba(0,0,0,0.05)', cursor: 'pointer' }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '8px', background: '#FFFFFF',
+              padding: '5px 11px 5px 6px', borderRadius: '999px', border: '2px solid var(--ck-ink)',
+              boxShadow: '0 3px 0 var(--ck-ink)', cursor: 'pointer'
+            }}
+            title="내 제자 수첩 열기"
           >
-            <img src={session.user.user_metadata?.avatar_url} alt="avatar" style={{ width: '28px', height: '28px', borderRadius: '50%' }} />
-            <span style={{ fontWeight: '600', fontSize: '13px', maxWidth: isMobile ? '84px' : '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{session.user.user_metadata?.full_name}</span>
-            <button onClick={(e) => { e.stopPropagation(); handleLogout(); }} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#ef4444', display: 'flex', alignItems: 'center', padding: 0 }}>
-              <LogOut size={15}/>
+            <img
+              src={session.user.user_metadata?.avatar_url || RAKKO_MASTER_IMAGE}
+              alt="내 프로필"
+              style={{ width: '30px', height: '30px', borderRadius: '50%', border: '1.5px solid var(--ck-ink)', objectFit: 'cover' }}
+            />
+            <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
+              <span style={{ fontWeight: 800, fontSize: '12.5px', maxWidth: isMobile ? '76px' : '150px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {session.user.user_metadata?.full_name}
+              </span>
+              {myProfileInList && (
+                <span style={{ fontSize: '10.5px', fontWeight: 800, color: '#B45309' }}>
+                  {Number(myProfileInList.points || 0).toLocaleString()} pt
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); handleLogout() }}
+              aria-label="로그아웃"
+              style={{ border: 'none', background: '#FFE4E8', borderRadius: '50%', width: '24px', height: '24px', cursor: 'pointer', color: '#9E2A3B', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
+            >
+              <LogOut size={13} />
             </button>
           </div>
         ) : (
-          <button onClick={handleDiscordLogin} className="btn-primary" style={{ padding: '8px 14px', fontSize: '13px' }}>
-            <LogIn size={16}/> 로그인
+          <button onClick={handleDiscordLogin} className="ck-btn ck-btn-pink">
+            <LogIn size={15} /> 디스코드 입장
           </button>
         )}
       </header>
 
-      {/* 2. 메인 네비게이션 탭 */}
-      <nav style={{ display: 'flex', gap: '8px', marginBottom: isMobile ? '14px' : '20px', flexWrap: 'nowrap', overflowX: 'auto', paddingBottom: '4px' }}>
-        <button
-          type="button"
-          onClick={() => setActiveTab('home')}
-          style={{
-            flex: '1 0 auto', padding: isMobile ? '9px 10px' : '10px 12px', borderRadius: '12px',
-            border: activeTab === 'home' ? '2px solid #3b82f6' : '1px solid #e2e8f0',
-            background: activeTab === 'home' ? '#eff6ff' : '#fff', color: activeTab === 'home' ? '#1d4ed8' : '#64748b',
-            fontWeight: '700', fontSize: isMobile ? '12px' : '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', whiteSpace: 'nowrap'
-          }}
-        >
-          <LayoutDashboard size={16} /> 대시보드
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('training')}
-          style={{
-            flex: '1 0 auto', padding: isMobile ? '9px 10px' : '10px 12px', borderRadius: '12px',
-            border: activeTab === 'training' ? '2px solid #d97706' : '1px solid #e2e8f0',
-            background: activeTab === 'training' ? '#fffbe3' : '#fff', color: activeTab === 'training' ? '#b45309' : '#64748b',
-            fontWeight: '700', fontSize: isMobile ? '12px' : '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', whiteSpace: 'nowrap'
-          }}
-        >
-          <Swords size={16} /> 수련의 전당
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('community')}
-          style={{
-            flex: '1 0 auto', padding: isMobile ? '9px 10px' : '10px 12px', borderRadius: '12px',
-            border: activeTab === 'community' ? '2px solid #3b82f6' : '1px solid #e2e8f0',
-            background: activeTab === 'community' ? '#eff6ff' : '#fff', color: activeTab === 'community' ? '#1d4ed8' : '#64748b',
-            fontWeight: '700', fontSize: isMobile ? '12px' : '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', whiteSpace: 'nowrap'
-          }}
-        >
-          <MessageSquare size={16} /> 팀 커뮤니티
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('calendar')}
-          style={{
-            flex: '1 0 auto', padding: isMobile ? '9px 10px' : '10px 12px', borderRadius: '12px',
-            border: activeTab === 'calendar' ? '2px solid #8b5cf6' : '1px solid #e2e8f0',
-            background: activeTab === 'calendar' ? '#f5f3ff' : '#fff', color: activeTab === 'calendar' ? '#6d28d9' : '#64748b',
-            fontWeight: '700', fontSize: isMobile ? '12px' : '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', whiteSpace: 'nowrap'
-          }}
-        >
-          <CalendarIcon size={16} /> 📅 일정 달력
-        </button>
+      {/* 2. 메인 네비게이션 탭 (이모지+아이콘 중복 제거, 깔끔한 스티커 탭) */}
+      <nav className="ck-nav">
+        {[
+          { id: 'home', label: '마을 광장', bg: '#FFE79B' },
+          { id: 'training', label: '수련터', bg: '#E2F6D5' },
+          { id: 'community', label: '마을 회관', bg: '#FFD9E2' },
+          { id: 'calendar', label: '일정 수첩', bg: '#DCF0FF' },
+        ].map((t) => {
+          const active = activeTab === t.id
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`ck-tab ${active ? 'is-active' : ''}`}
+              style={{ background: active ? t.bg : '#FFFFFF' }}
+            >
+              {t.label}
+            </button>
+          )
+        })}
 
         {isAdmin && (
           <button
             type="button"
             onClick={() => setActiveTab('admin')}
-            style={{
-              flex: '1 0 auto', padding: isMobile ? '9px 10px' : '10px 12px', borderRadius: '12px',
-              border: activeTab === 'admin' ? '2px solid #dc2626' : '1px solid #e2e8f0',
-              background: activeTab === 'admin' ? '#fef2f2' : '#fff', color: activeTab === 'admin' ? '#b91c1c' : '#64748b',
-              fontWeight: '700', fontSize: isMobile ? '12px' : '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', whiteSpace: 'nowrap'
-            }}
+            className={`ck-tab ${activeTab === 'admin' ? 'is-active' : ''}`}
+            style={{ background: activeTab === 'admin' ? '#ECE4FF' : '#FFFFFF' }}
           >
-            <Shield size={16} /> 관리자
+            <Shield size={14} /> 관리실
           </button>
         )}
       </nav>
 
       {/* ========================================================= */}
-      {/* 📄 [PAGE 1] 메인 대시보드 */}
+      {/* [PAGE 1] 마을 광장 (홈) */}
       {/* ========================================================= */}
-      {/* 🏆 월간 결산 카드/통계창 (매월 1일 0시에 지난달 점수가 기록되고 포인트가 초기화됨) */}
       {activeTab === 'home' && (
-        <SeasonStats supabase={supabase} teamConfig={TEAM_CONFIG} isMobile={isMobile} />
-      )}
-
-      {activeTab === 'home' && (() => {
-        const rankTeams = teams.filter((t) => !TEAM_CONFIG[t.team_id]?.soon)
-        const topPts = Math.max(1, ...rankTeams.map((t) => t.total_points || 0))
-        const MEDAL = ['🥇', '🥈', '🥉']
-        const BAR = ['#f59e0b', '#94a3b8', '#d97706']
-        const SHOW = 6
-        return (
-          <section className="card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: '6px', marginBottom: '14px' }}>
-              <h2 style={{ margin: 0, fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Trophy color="#f59e0b" size={20} /> 종족별 순위
-              </h2>
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>이번 달 누적 포인트 · 자동 집계</span>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {rankTeams.map((team, index) => {
-                const members = membersByTeam[team.team_id] || []
-                const pts = team.total_points || 0
-                const pct = Math.max(2, Math.round((pts / topPts) * 100))
-                const open = !!openTeams[team.team_id]
-                const shown = open ? members : members.slice(0, SHOW)
-                const first = index === 0
-                return (
-                  <div key={team.team_id} style={{
-                    padding: '14px', borderRadius: '14px',
-                    background: first ? 'linear-gradient(#fffbeb, #fef3c7)' : '#f8fafc',
-                    border: first ? '1px solid #fcd34d' : '1px solid #e2e8f0',
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <div style={{ width: '34px', textAlign: 'center', fontSize: index < 3 ? '26px' : '16px', fontWeight: 900, color: '#64748b', flexShrink: 0 }}>
-                        {index < 3 ? MEDAL[index] : index + 1}
-                      </div>
-                      <img
-                        src={TEAM_CONFIG[team.team_id]?.image || RAKKO_MASTER_IMAGE}
-                        alt={team.team_name}
-                        style={{ width: '44px', height: '44px', borderRadius: '50%', border: '2px solid #fff', boxShadow: '0 1px 4px rgba(0,0,0,0.18)', objectFit: 'cover', backgroundColor: '#fff', flexShrink: 0 }}
-                      />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontWeight: 800, fontSize: '15px', color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{team.team_name}</div>
-                        <div style={{ fontSize: '12px', color: '#64748b', marginTop: '1px' }}>제자 {members.length}명</div>
-                      </div>
-                      <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                        <span style={{ fontSize: '22px', fontWeight: 900, color: first ? '#b45309' : '#334155', letterSpacing: '-0.5px' }}>{pts.toLocaleString()}</span>
-                        <span style={{ fontSize: '12px', fontWeight: 700, color: '#94a3b8', marginLeft: '3px' }}>pt</span>
-                      </div>
-                    </div>
-
-                    <div style={{ height: '8px', borderRadius: '4px', background: first ? '#fde68a' : '#e2e8f0', margin: '12px 0 10px', overflow: 'hidden' }}>
-                      <div style={{ width: `${pct}%`, height: '100%', borderRadius: '4px', background: BAR[index] || '#64748b', transition: 'width 0.5s' }} />
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                      {members.length === 0 ? (
-                        <span style={{ fontSize: '12px', color: '#94a3b8' }}>아직 소속된 제자가 없습니다.</span>
-                      ) : (
-                        shown.map((member) => (
-                          <div
-                            key={member.id || member.user_id || member.discord_id}
-                            onClick={() => handleOpenProfileModal(member.user_id, member.username, member.avatar_url)}
-                            style={{ display: 'flex', alignItems: 'center', gap: '5px', background: '#fff', border: '1px solid #cbd5e1', padding: '3px 9px 3px 4px', borderRadius: '14px', cursor: 'pointer', fontSize: '12px', fontWeight: 600, color: '#334155' }}
-                            title={`${member.username} 제자 프로필 보기`}
-                          >
-                            <img src={member.avatar_url || RAKKO_MASTER_IMAGE} alt="" style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover' }} />
-                            <span>{member.username}</span>
-                          </div>
-                        ))
-                      )}
-                      {members.length > SHOW && (
-                        <button
-                          type="button"
-                          onClick={() => setOpenTeams((o) => ({ ...o, [team.team_id]: !o[team.team_id] }))}
-                          style={{ border: 'none', background: 'transparent', color: '#2563eb', fontSize: '12px', fontWeight: 800, cursor: 'pointer', padding: '3px 4px' }}
-                        >
-                          {open ? '접기' : `+${members.length - SHOW}명 더보기`}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-              {SOON_TEAMS.map(([id, info]) => (
-                <div key={id} style={{
-                  display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', borderRadius: '14px',
-                  background: '#f1f5f9', border: '1px dashed #cbd5e1',
-                }}>
-                  <div style={{ width: '34px', textAlign: 'center', fontSize: '18px', flexShrink: 0 }}>🔒</div>
-                  <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', fontWeight: 900, color: '#94a3b8', flexShrink: 0 }}>?</div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, fontSize: '15px', color: '#94a3b8' }}>{info.name}</div>
-                    <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '1px' }}>12월 25일 오픈</div>
-                  </div>
-                  <span style={{ fontSize: '11px', fontWeight: 800, color: '#64748b', background: '#e2e8f0', padding: '3px 9px', borderRadius: '10px', flexShrink: 0 }}>Coming soon</span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )
-      })()}
-
-      {/* ========================================================= */}
-      {/* 📄 [PAGE 2] 🥋 수련의 전당 */}
-      {/* ========================================================= */}
-      {activeTab === 'training' && (
         <>
-          <DungeonHub
-            supabase={supabase}
-            session={session}
-            teamId={myTeamInfo?.team_id}
-            onChanged={refreshScores}
-          />
-
-          <RaidGame
-            supabase={supabase}
-            session={session}
-            teamConfig={TEAM_CONFIG}
-            isMobile={isMobile}
-            onChanged={() => { refreshScores() }}
-          />
-
-          <section className="card" style={{ background: '#fef2f2', borderColor: '#fecdd3', marginBottom: '16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-              <div>
-                <h2 style={{ margin: '0 0 4px 0', fontSize: '16px', color: '#991b1b', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Target color="#dc2626" size={18} /> 🗡️ 오늘의 토벌 수련
-                </h2>
-                <p style={{ margin: 0, color: '#b91c1c', fontSize: '13px' }}>
-                  몬스터가 나타나면 가장 빠르게 클릭하세요! (보상은 하루 20회, 이후엔 연습)
-                </p>
+          {/* 스승 랏코의 말풍선 & 다가오는 일정 미니 보드 */}
+          <section className="card" style={{ background: '#FFFCF2', padding: isMobile ? '14px' : '16px 18px' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+              <div style={{ textAlign: 'center', flexShrink: 0 }}>
+                <img
+                  src={RAKKO_MASTER_IMAGE}
+                  alt="랏코 스승"
+                  style={{ width: '48px', height: '48px', borderRadius: '50%', border: '2px solid var(--ck-ink)', background: '#FFE79B', objectFit: 'cover' }}
+                />
+                <div className="ck-title" style={{ fontSize: '11px', marginTop: '2px', color: 'var(--ck-ink)' }}>랏코 스승</div>
               </div>
 
-              {subjugationStatus === 'idle' && (
-                <button
-                  type="button"
-                  onClick={handleStartSubjugation}
-                  style={{
-                    background: '#dc2626', color: '#fff', border: 'none', padding: '8px 12px',
-                    borderRadius: '10px', fontWeight: '700', fontSize: '13px', cursor: 'pointer'
-                  }}
-                >
-                  시작 🗡️
-                </button>
-              )}
+              <div className="ck-bubble" style={{ flex: 1 }}>
+                <div style={{ fontSize: '13.5px', fontWeight: 800, lineHeight: 1.5, color: 'var(--ck-ink)' }}>
+                  “{RAKKO_QUOTES[quoteIdx]}”
+                </div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '9px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setQuoteIdx((i) => (i + 1) % RAKKO_QUOTES.length)}
+                    className="ck-btn ck-btn-white"
+                    style={{ padding: '4px 11px', fontSize: '11.5px' }}
+                  >
+                    다른 조언 듣기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveTab('training'); setTrainingSpot(null) }}
+                    className="ck-btn ck-btn-mint"
+                    style={{ padding: '4px 12px', fontSize: '11.5px' }}
+                  >
+                    수련터로 출발 →
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {subjugationStatus === 'waiting' && (
-              <div 
-                onClick={handleMonsterClick}
-                style={{ background: '#fee2e2', border: '2px dashed #f87171', padding: '18px', borderRadius: '10px', textAlign: 'center', cursor: 'pointer' }}
-              >
-                <p style={{ margin: 0, fontSize: '14px', fontWeight: '800', color: '#991b1b' }}>
-                  👀 기회를 노리는 중... 나타날 때까지 대기하세요!
-                </p>
+            {upcomingSchedules.length > 0 && (
+              <div style={{ marginTop: '12px', paddingTop: '11px', borderTop: '1.5px dashed var(--ck-line)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span className="ck-title" style={{ fontSize: '13px', color: 'var(--ck-ink-soft)' }}>곧 열리는 마을 모임</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('calendar')}
+                    style={{ border: 'none', background: 'none', fontSize: '12px', fontWeight: 800, color: '#9A4A12', cursor: 'pointer', padding: 0 }}
+                  >
+                    일정 수첩 보기 ›
+                  </button>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: isMobile || upcomingSchedules.length === 1 ? '1fr' : '1fr 1fr', gap: '8px' }}>
+                  {upcomingSchedules.map((s) => {
+                    const st = getCategoryStyle(s.category)
+                    const tm = getTimeStr(s.event_date)
+                    return (
+                      <div
+                        key={s.id}
+                        onClick={() => {
+                          if (!s.category?.includes('생일') && s.event_date) {
+                            setSelectedDateStr(String(s.event_date).slice(0, 10))
+                          }
+                          setActiveTab('calendar')
+                        }}
+                        style={{
+                          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
+                          background: '#FFFFFF', border: '1.5px solid var(--ck-ink)', borderRadius: '12px',
+                          padding: '8px 11px', cursor: 'pointer'
+                        }}
+                      >
+                        <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span className="ck-badge" style={{ background: st.bg, color: st.color }}>{s.category || '모임'}</span>
+                          <span style={{ fontSize: '12.5px', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {s.title}
+                          </span>
+                        </div>
+                        <span className="ck-badge" style={{ background: '#FFF2B8', flexShrink: 0 }}>
+                          {s._label}{tm ? ` · ${tm}` : ''}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
             )}
+          </section>
 
-            {subjugationStatus === 'ready' && (
-              <div 
-                onClick={handleMonsterClick}
-                style={{ background: '#ef4444', padding: '22px', borderRadius: '10px', textAlign: 'center', cursor: 'pointer', color: '#fff', boxShadow: '0 0 12px rgba(239,68,68,0.5)' }}
-              >
-                <p style={{ margin: 0, fontSize: '18px', fontWeight: '900' }}>
-                  👾 몬스터 출현! 클릭하세요!!!
-                </p>
-              </div>
-            )}
+          <SeasonStats supabase={supabase} teamConfig={TEAM_CONFIG} isMobile={isMobile} />
 
-            {subjugationStatus === 'finished' && subjugationResult && (
-              <div style={{ background: '#fff', padding: '12px 14px', borderRadius: '10px', border: '1px solid #fca5a5', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+          {/* 종족별 순위표 */}
+          {(() => {
+            const rankTeams = teams.filter((t) => !TEAM_CONFIG[t.team_id]?.soon)
+            const topPts = Math.max(1, ...rankTeams.map((t) => t.total_points || 0))
+            const RANK_TAG = ['1위', '2위', '3위']
+            const RANK_BG = ['#FFD86B', '#DCEBFF', '#FFC9A3']
+            const SHOW = 6
+            return (
+              <section className="card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '12px', fontWeight: '800', padding: '2px 8px', borderRadius: '10px', background: '#fee2e2', color: '#991b1b' }}>
-                      {subjugationResult.grade}
-                    </span>
-                    <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>
-                      반응 속도: <b>{subjugationResult.reactionTime} ms</b>
-                    </span>
+                    <h2 className="ck-title" style={{ margin: 0, fontSize: '20px', color: 'var(--ck-ink)' }}>
+                      이달의 종족 수련 순위
+                    </h2>
+                    <span className="ck-tape" style={{ background: '#FFF2B8' }}>실시간 집계</span>
                   </div>
-                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#dc2626' }}>
-                    +{subjugationResult.points} pt
+                  <span style={{ fontSize: '12px', color: 'var(--ck-ink-soft)', fontWeight: 700 }}>
+                    제자 이름을 누르면 수련 수첩이 열려요
                   </span>
                 </div>
-                {subjugationResult.note && (
-                  <div style={{ fontSize: '11px', color: '#b91c1c' }}>{subjugationResult.note}</div>
-                )}
 
-                <button
-                  type="button"
-                  onClick={handleRetrySubjugation}
-                  style={{
-                    background: '#dc2626', color: '#fff', border: 'none', padding: '8px', borderRadius: '8px',
-                    fontWeight: '700', fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px'
-                  }}
-                >
-                  <RotateCcw size={14} /> 다시 도전하기 🗡️
-                </button>
-              </div>
-            )}
-          </section>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {rankTeams.map((team, index) => {
+                    const cfg = TEAM_CONFIG[team.team_id] || TEAM_CONFIG.rakko
+                    const members = membersByTeam[team.team_id] || []
+                    const pts = team.total_points || 0
+                    const pct = Math.max(3, Math.round((pts / topPts) * 100))
+                    const open = !!openTeams[team.team_id]
+                    const shown = open ? members : members.slice(0, SHOW)
+                    const first = index === 0
+                    return (
+                      <div
+                        key={team.team_id}
+                        style={{
+                          padding: '14px',
+                          borderRadius: '18px',
+                          background: first ? '#FFF8DC' : cfg.pastel || '#FFFEFA',
+                          border: '2px solid var(--ck-ink)',
+                          boxShadow: first ? '0 3px 0 var(--ck-ink)' : '0 2px 0 var(--ck-line)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                          <div
+                            className="ck-title"
+                            style={{
+                              minWidth: '40px', padding: '4px 8px', textAlign: 'center', borderRadius: '999px',
+                              border: '2px solid var(--ck-ink)',
+                              background: index < 3 ? RANK_BG[index] : '#FFFFFF',
+                              fontSize: '13px', color: 'var(--ck-ink)', flexShrink: 0
+                            }}
+                          >
+                            {index < 3 ? RANK_TAG[index] : `${index + 1}위`}
+                          </div>
 
-          <WeedGarden
-            supabase={supabase}
-            session={session}
-            teamWeedCount={currentTeamWeedCount}
-            onWeeded={handleWeeded}
-          />
+                          <img
+                            src={cfg.image || RAKKO_MASTER_IMAGE}
+                            alt={team.team_name}
+                            style={{
+                              width: '46px', height: '46px', borderRadius: '50%',
+                              border: '2px solid var(--ck-ink)', objectFit: 'cover',
+                              backgroundColor: '#fff', flexShrink: 0
+                            }}
+                          />
+
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div className="ck-title" style={{ fontSize: '17px', color: 'var(--ck-ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {team.team_name}
+                            </div>
+                            <div style={{ fontSize: '12px', color: 'var(--ck-ink-soft)', fontWeight: 700 }}>
+                              소속 제자 {members.length}명
+                            </div>
+                          </div>
+
+                          <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                            <span className="ck-title" style={{ fontSize: isMobile ? '20px' : '23px', color: first ? '#B45309' : 'var(--ck-ink)' }}>
+                              {pts.toLocaleString()}
+                            </span>
+                            <span className="ck-title" style={{ fontSize: '12px', color: 'var(--ck-ink-soft)', marginLeft: '3px' }}>pt</span>
+                          </div>
+                        </div>
+
+                        <div className="ck-meter" style={{ margin: '11px 0 10px' }}>
+                          <div
+                            className="ck-meter-fill"
+                            style={{ width: `${pct}%`, background: cfg.accent || '#F4B942' }}
+                          />
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          {members.length === 0 ? (
+                            <span style={{ fontSize: '12px', color: 'var(--ck-ink-faint)', fontWeight: 700 }}>아직 합류한 제자가 없어요.</span>
+                          ) : (
+                            shown.map((member) => (
+                              <button
+                                type="button"
+                                key={member.id || member.user_id || member.discord_id}
+                                onClick={() => handleOpenProfileModal(member.user_id, member.username, member.avatar_url)}
+                                style={{
+                                  display: 'inline-flex', alignItems: 'center', gap: '5px',
+                                  background: '#FFFFFF', border: '1.5px solid var(--ck-ink)',
+                                  padding: '3px 10px 3px 4px', borderRadius: '999px',
+                                  cursor: 'pointer', fontSize: '12px', fontWeight: 800, color: 'var(--ck-ink)'
+                                }}
+                              >
+                                <img src={member.avatar_url || RAKKO_MASTER_IMAGE} alt="" style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--ck-ink)' }} />
+                                <span>{member.username}</span>
+                              </button>
+                            ))
+                          )}
+                          {members.length > SHOW && (
+                            <button
+                              type="button"
+                              onClick={() => setOpenTeams((o) => ({ ...o, [team.team_id]: !o[team.team_id] }))}
+                              style={{ border: 'none', background: 'transparent', color: '#9A4A12', fontSize: '12px', fontWeight: 800, cursor: 'pointer', padding: '3px 6px', textDecoration: 'underline' }}
+                            >
+                              {open ? '접어두기' : `+${members.length - SHOW}명 더 보기`}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+
+                  {SOON_TEAMS.map(([id, info]) => (
+                    <div key={id} style={{
+                      display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', borderRadius: '18px',
+                      background: '#F7F2EA', border: '2px dashed var(--ck-ink-faint)',
+                    }}>
+                      <div className="ck-title" style={{ width: '40px', textAlign: 'center', fontSize: '13px', color: 'var(--ck-ink-soft)' }}>비밀</div>
+                      <div className="ck-title" style={{ width: '44px', height: '44px', borderRadius: '50%', background: '#E9DFD3', border: '2px dashed var(--ck-ink-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', color: 'var(--ck-ink-soft)', flexShrink: 0 }}>?</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="ck-title" style={{ fontSize: '16px', color: 'var(--ck-ink-soft)' }}>{info.name}</div>
+                        <div style={{ fontSize: '12px', color: 'var(--ck-ink-faint)', fontWeight: 700 }}>곧 마을에 찾아옵니다</div>
+                      </div>
+                      <span className="ck-badge" style={{ background: '#EFE6DA', color: 'var(--ck-ink-soft)' }}>준비 중</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )
+          })()}
         </>
       )}
 
       {/* ========================================================= */}
-      {/* 📄 [PAGE 3] 팀 커뮤니티 */}
+      {/* [PAGE 2] 수련터 (간판형 입장 허브 — 선택한 게임만 마운트) */}
+      {/* ========================================================= */}
+      {activeTab === 'training' && (
+        <>
+          {trainingSpot === null ? (
+            <section className="card" style={{ background: '#FFFCF2' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <h2 className="ck-title" style={{ margin: 0, fontSize: '20px' }}>마을 수련터 이정표</h2>
+                    <span className="ck-tape" style={{ background: '#E2F6D5' }}>원하는 곳으로 입장!</span>
+                  </div>
+                  <p style={{ margin: '3px 0 0', fontSize: '12.5px', color: 'var(--ck-ink-soft)', fontWeight: 700 }}>
+                    수련하고 싶은 간판을 골라 눌러 보세요. 모은 포인트는 우리 종족 점수에 더해져요!
+                  </p>
+                </div>
+              </div>
+
+              <div className="ck-signboard-grid">
+                {TRAINING_SPOTS.map((spot) => (
+                  <div
+                    key={spot.id}
+                    onClick={() => setTrainingSpot(spot.id)}
+                    className="ck-signboard"
+                    style={{ background: spot.bg }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                        <span className="ck-title" style={{ fontSize: '18px', color: 'var(--ck-ink)' }}>{spot.title}</span>
+                        <span className="ck-badge" style={{ background: spot.tagBg }}>{spot.badge}</span>
+                      </div>
+                      <p style={{ margin: 0, fontSize: '13px', color: 'var(--ck-ink-soft)', fontWeight: 700, lineHeight: 1.5 }}>
+                        {spot.desc}
+                      </p>
+                    </div>
+
+                    <div style={{ marginTop: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      {spot.id === 'weed' && myTeamInfo ? (
+                        <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#2F6B25' }}>
+                          우리 종족 누적 {Number(currentTeamWeedCount).toLocaleString()}회
+                        </span>
+                      ) : <span />}
+                      <span className="ck-btn" style={{ background: spot.btnBg, padding: '6px 14px', fontSize: '12.5px' }}>
+                        {spot.cta} →
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : (
+            <>
+              {/* 수련터 내부 빠른 이동 바 */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                <button
+                  type="button"
+                  onClick={() => setTrainingSpot(null)}
+                  className="ck-btn ck-btn-white"
+                  style={{ padding: '7px 13px', fontSize: '12.5px' }}
+                >
+                  <ArrowLeft size={14} /> 수련터 간판으로
+                </button>
+
+                <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '2px' }}>
+                  {TRAINING_SPOTS.map((s) => {
+                    const on = trainingSpot === s.id
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setTrainingSpot(s.id)}
+                        className="ck-badge"
+                        style={{
+                          padding: '5px 11px', fontSize: '12px', cursor: 'pointer',
+                          background: on ? s.btnBg : '#FFFFFF',
+                          boxShadow: on ? '0 2px 0 var(--ck-ink)' : 'none',
+                        }}
+                      >
+                        {s.title}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <Suspense fallback={lazyFallback}>
+                {trainingSpot === 'weed' && (
+                  <WeedGarden
+                    supabase={supabase}
+                    session={session}
+                    teamWeedCount={currentTeamWeedCount}
+                    onWeeded={handleWeeded}
+                    onNotify={notify}
+                  />
+                )}
+
+                {trainingSpot === 'raid' && (
+                  <RaidGame
+                    supabase={supabase}
+                    session={session}
+                    teamConfig={TEAM_CONFIG}
+                    isMobile={isMobile}
+                    onChanged={refreshScores}
+                  />
+                )}
+
+                {trainingSpot === 'dungeon' && (
+                  <DungeonHub
+                    supabase={supabase}
+                    session={session}
+                    teamId={myTeamInfo?.team_id}
+                    onChanged={refreshScores}
+                    onNotify={notify}
+                  />
+                )}
+              </Suspense>
+
+              {trainingSpot === 'subjugation' && (
+                <section className="card" style={{ background: '#FFF8EB' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <h2 className="ck-title" style={{ margin: 0, fontSize: '19px' }}>사스마타 순발력 훈련</h2>
+                        <span className="ck-badge" style={{ background: '#FFE79B' }}>하루 20회 보상</span>
+                      </div>
+                      <p style={{ margin: '3px 0 0', color: 'var(--ck-ink-soft)', fontSize: '13px', fontWeight: 700 }}>
+                        수풀이 잠잠하다가 괴수가 튀어나오면 가장 빠르게 눌러 찌르세요!
+                      </p>
+                    </div>
+
+                    {subjugationStatus === 'idle' && (
+                      <button type="button" onClick={handleStartSubjugation} className="ck-btn ck-btn-peach">
+                        사스마타 고쳐 잡기!
+                      </button>
+                    )}
+                  </div>
+
+                  {subjugationStatus === 'idle' && (
+                    <div
+                      onClick={handleStartSubjugation}
+                      className="ck-subcard-white"
+                      style={{ padding: '28px 16px', textAlign: 'center', cursor: 'pointer', background: '#FFFEFA' }}
+                    >
+                      <div className="ck-title" style={{ fontSize: '17px', color: 'var(--ck-ink)' }}>
+                        여기를 눌러 수풀 앞에서 잠복을 시작하세요
+                      </div>
+                      <div style={{ fontSize: '12px', color: 'var(--ck-ink-soft)', marginTop: '4px', fontWeight: 700 }}>
+                        20회를 모두 채운 뒤에도 연습 모드로 반응 속도를 잴 수 있어요
+                      </div>
+                    </div>
+                  )}
+
+                  {subjugationStatus === 'waiting' && (
+                    <div
+                      onClick={handleMonsterClick}
+                      style={{
+                        background: '#EEF9E6', border: '2.5px dashed var(--ck-ink)', padding: '32px 18px',
+                        borderRadius: '18px', textAlign: 'center', cursor: 'pointer'
+                      }}
+                    >
+                      <div className="ck-title" style={{ fontSize: '18px', color: '#2F6B25' }}>
+                        부스럭… 수풀 너머로 기척이 느껴진다!
+                      </div>
+                      <p style={{ margin: '4px 0 0', fontSize: '12.5px', fontWeight: 800, color: '#4E7C44' }}>
+                        아직 누르지 마세요! 괴수가 모습을 드러낼 때까지 침착하게 대기…
+                      </p>
+                    </div>
+                  )}
+
+                  {subjugationStatus === 'ready' && (
+                    <div
+                      onClick={handleMonsterClick}
+                      className="ck-pop"
+                      style={{
+                        background: '#FF9BB0', border: '2.5px solid var(--ck-ink)',
+                        boxShadow: '0 4px 0 var(--ck-ink)', padding: '34px 18px',
+                        borderRadius: '18px', textAlign: 'center', cursor: 'pointer'
+                      }}
+                    >
+                      <div className="ck-title" style={{ fontSize: '23px', color: 'var(--ck-ink)' }}>
+                        앗! 괴수 출현!! 지금 찌르기!!!
+                      </div>
+                    </div>
+                  )}
+
+                  {subjugationStatus === 'finished' && subjugationResult && (
+                    <div className="ck-subcard-white ck-pop" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span className="ck-badge" style={{ background: '#FFE79B', fontSize: '12.5px', padding: '4px 10px' }}>
+                            {subjugationResult.grade}
+                          </span>
+                          <span style={{ fontSize: '14px', fontWeight: 800 }}>
+                            반응 기록: <b>{subjugationResult.reactionTime} ms</b>
+                          </span>
+                        </div>
+                        <span className="ck-title" style={{ fontSize: '18px', color: '#B45309' }}>
+                          +{subjugationResult.points} pt
+                        </span>
+                      </div>
+
+                      {subjugationResult.note && (
+                        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ck-ink-soft)' }}>
+                          {subjugationResult.note}
+                        </div>
+                      )}
+
+                      <button type="button" onClick={handleRetrySubjugation} className="ck-btn" style={{ width: '100%', padding: '10px' }}>
+                        <RotateCcw size={14} /> 한 번 더 수련하기
+                      </button>
+                    </div>
+                  )}
+                </section>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {/* ========================================================= */}
+      {/* [PAGE 3] 마을 회관 (게시판 & 도토리 주사위장) */}
       {/* ========================================================= */}
       {activeTab === 'community' && communityView === 'board' && (
         <section className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-            <h2 style={{ margin: 0, fontSize: '17px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <MessageSquare color="#3b82f6" size={20} /> 💬 제자 마을 팀 커뮤니티
-            </h2>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '6px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <h2 className="ck-title" style={{ margin: 0, fontSize: '20px' }}>마을 회관</h2>
+              <span className="ck-tape">제자들의 담벼락</span>
+            </div>
           </div>
           {communityToggle}
 
+          {/* 종족 필터 스티커 칩 */}
           <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '10px', marginBottom: '14px' }}>
             <button
               type="button"
-              onClick={() => setSelectedTeamFilter('all')}
+              onClick={() => { setSelectedTeamFilter('all'); setVisiblePostCount(10) }}
+              className="ck-badge"
               style={{
-                padding: '5px 12px', borderRadius: '16px', border: 'none',
-                background: selectedTeamFilter === 'all' ? '#3b82f6' : '#f1f5f9',
-                color: selectedTeamFilter === 'all' ? '#fff' : '#475569',
-                fontWeight: '600', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap',
-                display: 'flex', alignItems: 'center', gap: '4px'
+                padding: '6px 13px', fontSize: '12px', cursor: 'pointer',
+                background: selectedTeamFilter === 'all' ? '#FFE79B' : '#FFFFFF',
+                boxShadow: selectedTeamFilter === 'all' ? '0 2px 0 var(--ck-ink)' : 'none',
               }}
             >
-              <Users size={13} /> 전체보기
+              모두 보기
             </button>
-            {OPEN_TEAMS.map(([id, info]) => (
-              <button
-                type="button"
-                key={id}
-                onClick={() => setSelectedTeamFilter(id)}
-                style={{
-                  padding: '5px 12px', borderRadius: '16px',
-                  border: selectedTeamFilter === id ? '2px solid #3b82f6' : '1px solid #e2e8f0',
-                  background: selectedTeamFilter === id ? '#eff6ff' : '#fff',
-                  color: selectedTeamFilter === id ? '#1d4ed8' : '#334155',
-                  fontWeight: selectedTeamFilter === id ? '700' : '500',
-                  fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap',
-                  display: 'flex', alignItems: 'center', gap: '4px'
-                }}
-              >
-                <img src={info.image} alt={info.name} style={{ width: '15px', height: '15px', borderRadius: '50%', objectFit: 'cover' }} />
-                {info.name}
-              </button>
-            ))}
+            {OPEN_TEAMS.map(([id, info]) => {
+              const on = selectedTeamFilter === id
+              return (
+                <button
+                  type="button"
+                  key={id}
+                  onClick={() => { setSelectedTeamFilter(id); setVisiblePostCount(10) }}
+                  className="ck-badge"
+                  style={{
+                    padding: '5px 12px', fontSize: '12px', cursor: 'pointer',
+                    background: on ? (info.pastel || '#FFE79B') : '#FFFFFF',
+                    boxShadow: on ? '0 2px 0 var(--ck-ink)' : 'none',
+                  }}
+                >
+                  <img src={info.image} alt={info.name} style={{ width: '16px', height: '16px', borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--ck-ink)' }} />
+                  {info.name}
+                </button>
+              )
+            })}
           </div>
 
-          <form onSubmit={handleCreatePost} style={{ marginBottom: '20px', background: '#f8fafc', padding: '14px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+          {/* 글쓰기 메모지 */}
+          <form onSubmit={handleCreatePost} className="ck-subcard" style={{ marginBottom: '20px' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px' }}>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <select 
-                  value={postTeam} 
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <select
+                  value={postTeam}
                   onChange={(e) => setPostTeam(e.target.value)}
-                  style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', background: '#fff', fontWeight: '600' }}
+                  className="ck-select"
+                  style={{ flex: 1 }}
                 >
                   {OPEN_TEAMS.map(([id, info]) => (
-                    <option key={id} value={id}>[{info.name}] 게시판</option>
+                    <option key={id} value={id}>[{info.name}] 담벼락</option>
                   ))}
                 </select>
 
-                <select 
-                  value={newCategory} 
+                <select
+                  value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value)}
-                  style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', background: '#fff' }}
+                  className="ck-select"
+                  style={{ flex: 1 }}
                 >
-                  <option value="자유">자유</option>
-                  <option value="수련인증">수련인증</option>
-                  <option value="질문">질문</option>
+                  <option value="자유">일상 이야기</option>
+                  <option value="수련인증">수련 인증</option>
+                  <option value="질문">궁금해요</option>
                 </select>
               </div>
 
-              <input 
-                type="text" 
-                placeholder={session ? "제목을 입력하세요" : "로그인 후 글을 쓸 수 있습니다"}
+              <input
+                type="text"
+                placeholder={session ? '제목을 적어 주세요' : '로그인하면 담벼락에 쪽지를 붙일 수 있어요'}
                 value={newTitle}
                 disabled={!session || isSubmitting}
                 onChange={(e) => setNewTitle(e.target.value)}
-                style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', boxSizing: 'border-box' }}
+                className="ck-input"
               />
             </div>
 
-            <textarea 
-              placeholder={session ? "팀원들과 나누고 싶은 이야기나 인증할 사진을 올려보세요..." : "로그인 후 이야기를 나누어 보세요!"}
+            <textarea
+              placeholder={session ? '오늘 먹은 맛있는 간식이나 내전·수련 이야기를 들려주세요…' : '오른쪽 위에서 디스코드로 입장해 보세요!'}
               value={newContent}
               disabled={!session || isSubmitting}
               onChange={(e) => setNewContent(e.target.value)}
               rows={3}
-              style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', resize: 'vertical', boxSizing: 'border-box', marginBottom: '8px' }}
+              className="ck-textarea"
+              style={{ resize: 'vertical', marginBottom: '10px' }}
             />
 
             {imagePreview && (
               <div style={{ position: 'relative', display: 'inline-block', marginBottom: '10px' }}>
-                <img 
-                  src={imagePreview} 
-                  alt="업로드 미리보기" 
-                  style={{ width: '100px', height: '100px', objectFit: 'cover', borderRadius: '8px', border: '1px solid #cbd5e1' }} 
+                <img
+                  src={imagePreview}
+                  alt="첨부 미리보기"
+                  style={{ width: '104px', height: '104px', objectFit: 'cover', borderRadius: '14px', border: '2px solid var(--ck-ink)' }}
                 />
                 <button
                   type="button"
                   onClick={handleRemoveImage}
                   style={{
-                    position: 'absolute', top: '-6px', right: '-6px', background: '#ef4444',
-                    color: '#fff', border: 'none', borderRadius: '50%', width: '20px', height: '20px',
-                    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                    position: 'absolute', top: '-7px', right: '-7px', background: '#FF9BB0',
+                    color: 'var(--ck-ink)', border: '2px solid var(--ck-ink)', borderRadius: '50%',
+                    width: '24px', height: '24px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
                   }}
                 >
-                  <X size={12} />
+                  <X size={13} />
                 </button>
               </div>
             )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: session ? 'pointer' : 'not-allowed', color: '#475569', fontSize: '13px', background: '#fff', padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
-                <Upload size={14} color="#3b82f6" />
-                <span>사진 첨부</span>
-                <input 
-                  type="file" 
-                  accept="image/*" 
-                  onChange={handleImageChange} 
+              <label className="ck-btn ck-btn-white" style={{ padding: '6px 12px', fontSize: '12.5px', opacity: session ? 1 : 0.55, cursor: session ? 'pointer' : 'not-allowed' }}>
+                <Upload size={14} />
+                <span>사진 붙이기</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageChange}
                   disabled={!session || isSubmitting}
-                  style={{ display: 'none' }} 
+                  style={{ display: 'none' }}
                 />
               </label>
 
-              <button 
-                type="submit" 
-                disabled={!session || isSubmitting} 
-                className="btn-primary" 
-                style={{ padding: '6px 14px', fontSize: '13px', opacity: session && !isSubmitting ? 1 : 0.6 }}
+              <button
+                type="submit"
+                disabled={!session || isSubmitting}
+                className="ck-btn ck-btn-pink"
               >
-                <Send size={14} /> {isSubmitting ? '업로드 중...' : '작성'}
+                <Send size={14} /> {isSubmitting ? '붙이는 중…' : '쪽지 붙이기'}
               </button>
             </div>
           </form>
 
+          {/* 게시글 목록 */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {filteredPosts.length === 0 ? (
-              <p style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '24px 0', fontSize: '13px' }}>
-                남겨진 이야기가 없습니다. 첫 번째 글을 남겨보세요!
+            {!postsLoaded ? (
+              <p style={{ textAlign: 'center', color: 'var(--ck-ink-soft)', padding: '24px 0', fontSize: '13px', fontWeight: 700 }}>
+                담벼락 쪽지를 읽어오는 중이에요…
               </p>
+            ) : shownPosts.length === 0 ? (
+              <div className="ck-subcard" style={{ textAlign: 'center', padding: '28px 14px', background: '#FFFEFA' }}>
+                <div className="ck-title" style={{ fontSize: '16px' }}>아직 붙어 있는 쪽지가 없어요</div>
+                <p style={{ margin: '4px 0 0', fontSize: '12.5px', color: 'var(--ck-ink-soft)', fontWeight: 700 }}>
+                  우리 종족의 첫 번째 이야기를 남겨 보세요!
+                </p>
+              </div>
             ) : (
-              filteredPosts.map((post) => {
-                const teamInfo = TEAM_CONFIG[post.team_id] || TEAM_CONFIG.rakko
-                const isLiked = likedPostIds.includes(post.id)
-                const isCommentsExpanded = expandedPostIds.includes(post.id)
-                const postComments = commentsMap[post.id] || []
-                const commentCount = post.comments?.[0]?.count || 0
+              <>
+                {shownPosts.map((post) => {
+                  const teamInfo = TEAM_CONFIG[post.team_id] || TEAM_CONFIG.rakko
+                  const isLiked = likedPostIds.includes(post.id)
+                  const isCommentsExpanded = expandedPostIds.includes(post.id)
+                  const postComments = commentsMap[post.id] || []
+                  const commentCount = post.comments?.[0]?.count || 0
 
-                return (
-                  <div key={post.id} style={{ padding: '14px', borderRadius: '12px', border: '1px solid #edf2f7', background: '#fff' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '8px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+                  return (
+                    <article key={post.id} className="ck-subcard-white">
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: '11px', fontWeight: '700', padding: '2px 7px', borderRadius: '10px', background: '#e0f2fe', color: '#0369a1', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                            <img src={teamInfo.image} alt="" style={{ width: '13px', height: '13px', borderRadius: '50%', objectFit: 'cover' }} />
+                          <span className="ck-badge" style={{ background: teamInfo.pastel || '#FFF5D6' }}>
+                            <img src={teamInfo.image} alt="" style={{ width: '14px', height: '14px', borderRadius: '50%', objectFit: 'cover' }} />
                             {teamInfo.name}
                           </span>
-                          <span style={{ fontSize: '11px', fontWeight: '600', padding: '2px 7px', borderRadius: '10px', background: '#f1f5f9', color: '#475569' }}>
+                          <span className="ck-badge" style={{ background: '#F7F1E7', color: 'var(--ck-ink-soft)' }}>
                             {post.category || '자유'}
                           </span>
                         </div>
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <button 
+                          <button
                             type="button"
                             onClick={() => toggleComments(post.id)}
-                            style={{ 
-                              border: '1px solid #e2e8f0', 
-                              background: isCommentsExpanded ? '#eff6ff' : '#f8fafc', 
-                              color: isCommentsExpanded ? '#2563eb' : '#64748b', 
-                              padding: '3px 8px', borderRadius: '14px', cursor: 'pointer', 
-                              display: 'flex', alignItems: 'center', gap: '3px', fontSize: '12px', fontWeight: '600'
+                            className="ck-badge"
+                            style={{
+                              padding: '4px 10px', cursor: 'pointer', fontSize: '12px',
+                              background: isCommentsExpanded ? '#DCF0FF' : '#FFFDF7'
                             }}
                           >
                             <MessageCircle size={13} /> {commentCount}
                           </button>
 
-                          <button 
+                          <button
                             type="button"
                             onClick={() => handleLikePost(post.id)}
-                            style={{ 
-                              border: isLiked ? '1px solid #fecdd3' : '1px solid #e2e8f0', 
-                              background: isLiked ? '#fff0f3' : '#f8fafc', 
-                              color: isLiked ? '#e11d48' : '#64748b', 
-                              padding: '3px 8px', borderRadius: '14px', cursor: 'pointer', 
-                              display: 'flex', alignItems: 'center', gap: '3px', fontSize: '12px', fontWeight: '600'
+                            className="ck-badge"
+                            style={{
+                              padding: '4px 10px', cursor: 'pointer', fontSize: '12px',
+                              background: isLiked ? '#FFD9E2' : '#FFFDF7',
+                              color: isLiked ? '#B81D47' : 'var(--ck-ink)'
                             }}
                           >
-                            <Heart size={13} fill={isLiked ? '#e11d48' : 'none'} color={isLiked ? '#e11d48' : '#64748b'} /> 
+                            <Heart size={13} fill={isLiked ? '#E11D48' : 'none'} color={isLiked ? '#E11D48' : 'var(--ck-ink)'} />
                             {post.likes || 0}
                           </button>
 
                           {session && session.user.id === post.user_id && (
-                            <button 
+                            <button
                               type="button"
                               onClick={() => handleDeletePost(post.id, post.user_id)}
-                              style={{ border: 'none', background: '#fef2f2', color: '#ef4444', padding: '3px 6px', borderRadius: '6px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '2px', fontSize: '11px' }}
+                              style={{ border: '1.5px solid var(--ck-ink)', background: '#FFE4E8', color: '#9E2A3B', padding: '3px 8px', borderRadius: '999px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '3px', fontSize: '11px', fontWeight: 800 }}
                             >
-                              <Trash2 size={12} /> 삭제
+                              <Trash2 size={11} /> 지우기
                             </button>
                           )}
                         </div>
                       </div>
 
-                      <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700', color: '#0f172a', lineHeight: '1.4', wordBreak: 'break-word' }}>
+                      <h3 className="ck-title" style={{ margin: '0 0 6px 0', fontSize: '17px', color: 'var(--ck-ink)', lineHeight: 1.4, wordBreak: 'break-word' }}>
                         {post.title}
                       </h3>
-                    </div>
 
-                    <p style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#334155', lineHeight: '1.6', wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>
-                      {post.content}
-                    </p>
+                      <p style={{ margin: '0 0 11px 0', fontSize: '13.5px', color: 'var(--ck-ink)', lineHeight: 1.65, wordBreak: 'break-word', whiteSpace: 'pre-wrap', fontWeight: 600 }}>
+                        {post.content}
+                      </p>
 
-                    {post.image_url && (
-                      <div style={{ marginBottom: '10px' }}>
-                        <a href={post.image_url} target="_blank" rel="noopener noreferrer">
-                          <img 
-                            src={post.image_url} 
-                            alt="게시글 첨부 사진" 
-                            style={{ maxWidth: '100%', maxHeight: '300px', height: 'auto', borderRadius: '8px', border: '1px solid #e2e8f0', objectFit: 'cover' }} 
-                          />
-                        </a>
-                      </div>
-                    )}
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '11px', color: 'var(--text-muted)' }}>
-                      <span 
-                        onClick={() => handleOpenProfileModal(post.user_id, post.author_name)}
-                        style={{ display: 'flex', alignItems: 'center', gap: '3px', cursor: 'pointer', textDecoration: 'underline' }}
-                      >
-                        <User size={12} /> {post.author_name}
-                      </span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-                        <Clock size={12} /> {new Date(post.created_at).toLocaleDateString('ko-KR')}
-                      </span>
-                    </div>
-
-                    {isCommentsExpanded && (
-                      <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed #e2e8f0' }}>
-                        <form onSubmit={(e) => handleCreateComment(post.id, e)} style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
-                          <input 
-                            type="text" 
-                            placeholder={session ? "댓글 남기기..." : "로그인 필요"}
-                            disabled={!session}
-                            value={commentInputs[post.id] || ''}
-                            onChange={(e) => setCommentInputs({ ...commentInputs, [post.id]: e.target.value })}
-                            style={{ flex: 1, padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px' }}
-                          />
-                          <button type="submit" disabled={!session} className="btn-primary" style={{ padding: '6px 10px', fontSize: '12px', opacity: session ? 1 : 0.6 }}>
-                            <Send size={12} /> 등록
-                          </button>
-                        </form>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                          {postComments.length === 0 ? (
-                            <p style={{ fontSize: '12px', color: '#94a3b8', margin: '2px 0' }}>첫 댓글을 남겨보세요!</p>
-                          ) : (
-                            postComments.map((comment) => (
-                              <div key={comment.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', background: '#f8fafc', padding: '8px 10px', borderRadius: '8px' }}>
-                                <div style={{ flex: 1 }}>
-                                  <div 
-                                    onClick={() => handleOpenProfileModal(comment.user_id, comment.author_name, comment.avatar_url)}
-                                    style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px', cursor: 'pointer' }}
-                                  >
-                                    {comment.avatar_url && (
-                                      <img src={comment.avatar_url} alt="" style={{ width: '15px', height: '15px', borderRadius: '50%' }} />
-                                    )}
-                                    <span style={{ fontWeight: '700', fontSize: '12px', color: '#334155', textDecoration: 'underline' }}>{comment.author_name}</span>
-                                    <span style={{ fontSize: '10px', color: '#94a3b8' }}>
-                                      {new Date(comment.created_at).toLocaleDateString('ko-KR')}
-                                    </span>
-                                  </div>
-                                  <p style={{ margin: 0, fontSize: '12px', color: '#475569', lineHeight: '1.4', wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>{comment.content}</p>
-                                </div>
-
-                                {session && session.user.id === comment.user_id && (
-                                  <button type="button" onClick={() => handleDeleteComment(comment.id, post.id, comment.user_id)} style={{ border: 'none', background: 'transparent', color: '#ef4444', cursor: 'pointer', padding: '2px' }}>
-                                    <Trash2 size={12} />
-                                  </button>
-                                )}
-                              </div>
-                            ))
-                          )}
+                      {post.image_url && (
+                        <div style={{ marginBottom: '10px' }}>
+                          <a href={post.image_url} target="_blank" rel="noopener noreferrer">
+                            <img
+                              src={post.image_url}
+                              alt="첨부 사진"
+                              loading="lazy"
+                              style={{ maxWidth: '100%', maxHeight: '320px', height: 'auto', borderRadius: '14px', border: '2px solid var(--ck-ink)', objectFit: 'cover' }}
+                            />
+                          </a>
                         </div>
+                      )}
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '11.5px', color: 'var(--ck-ink-soft)', fontWeight: 700 }}>
+                        <span
+                          onClick={() => handleOpenProfileModal(post.user_id, post.author_name)}
+                          style={{ cursor: 'pointer', textDecoration: 'underline' }}
+                        >
+                          {post.author_name}
+                        </span>
+                        <span>· {new Date(post.created_at).toLocaleDateString('ko-KR')}</span>
                       </div>
-                    )}
-                  </div>
-                )
-              })
+
+                      {isCommentsExpanded && (
+                        <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1.5px dashed var(--ck-line)' }}>
+                          <form onSubmit={(e) => handleCreateComment(post.id, e)} style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
+                            <input
+                              type="text"
+                              placeholder={session ? '다정한 한마디 남기기…' : '로그인 후 남길 수 있어요'}
+                              disabled={!session}
+                              value={commentInputs[post.id] || ''}
+                              onChange={(e) => setCommentInputs({ ...commentInputs, [post.id]: e.target.value })}
+                              className="ck-input"
+                              style={{ flex: 1, padding: '7px 11px', fontSize: '12.5px' }}
+                            />
+                            <button type="submit" disabled={!session} className="ck-btn" style={{ padding: '6px 12px', fontSize: '12px' }}>
+                              남기기
+                            </button>
+                          </form>
+
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            {postComments.length === 0 ? (
+                              <p style={{ fontSize: '12px', color: 'var(--ck-ink-faint)', margin: '2px 0', fontWeight: 700 }}>첫 발자국을 남겨 보세요!</p>
+                            ) : (
+                              postComments.map((comment) => (
+                                <div key={comment.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', background: '#FFF9EC', border: '1.5px solid var(--ck-line)', padding: '8px 11px', borderRadius: '12px' }}>
+                                  <div style={{ flex: 1 }}>
+                                    <div
+                                      onClick={() => handleOpenProfileModal(comment.user_id, comment.author_name, comment.avatar_url)}
+                                      style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '3px', cursor: 'pointer' }}
+                                    >
+                                      {comment.avatar_url && (
+                                        <img src={comment.avatar_url} alt="" style={{ width: '16px', height: '16px', borderRadius: '50%', border: '1px solid var(--ck-ink)' }} />
+                                      )}
+                                      <span style={{ fontWeight: 800, fontSize: '12px', color: 'var(--ck-ink)', textDecoration: 'underline' }}>{comment.author_name}</span>
+                                      <span style={{ fontSize: '10.5px', color: 'var(--ck-ink-faint)', fontWeight: 700 }}>
+                                        {new Date(comment.created_at).toLocaleDateString('ko-KR')}
+                                      </span>
+                                    </div>
+                                    <p style={{ margin: 0, fontSize: '12.5px', color: 'var(--ck-ink)', lineHeight: 1.45, wordBreak: 'break-word', whiteSpace: 'pre-wrap', fontWeight: 600 }}>
+                                      {comment.content}
+                                    </p>
+                                  </div>
+
+                                  {session && session.user.id === comment.user_id && (
+                                    <button type="button" onClick={() => handleDeleteComment(comment.id, post.id, comment.user_id)} style={{ border: 'none', background: 'transparent', color: '#B81D47', cursor: 'pointer', padding: '2px' }}>
+                                      <Trash2 size={13} />
+                                    </button>
+                                  )}
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </article>
+                  )
+                })}
+
+                {filteredPosts.length > visiblePostCount && (
+                  <button
+                    type="button"
+                    onClick={() => setVisiblePostCount((c) => c + 10)}
+                    className="ck-btn ck-btn-white"
+                    style={{ width: '100%', padding: '10px' }}
+                  >
+                    이전 쪽지 더 펼쳐보기 ({filteredPosts.length - visiblePostCount}개 남음)
+                  </button>
+                )}
+              </>
             )}
           </div>
         </section>
       )}
 
       {/* ========================================================= */}
-      {/* 🎲 [PAGE 3-B] 커뮤니티 > 도박장 (PvE 혼자 하기 + PvP 종족 대결) */}
+      {/* [PAGE 3-B] 마을 회관 > 도토리 주사위장 */}
       {/* ========================================================= */}
       {activeTab === 'community' && communityView === 'gamble' && (
         <>
           <section className="card" style={{ marginBottom: '12px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-              <h2 style={{ margin: 0, fontSize: '17px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <MessageSquare color="#3b82f6" size={20} /> 💬 제자 마을 팀 커뮤니티
-              </h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+              <h2 className="ck-title" style={{ margin: 0, fontSize: '20px' }}>마을 회관</h2>
+              <span className="ck-tape" style={{ background: '#FFD9E2' }}>도토리 주사위 놀이터</span>
             </div>
             {communityToggle}
           </section>
-          <GambleBoard
-            supabase={supabase}
-            session={session}
-            teamConfig={TEAM_CONFIG}
-            isMobile={isMobile}
-            onChanged={refreshScores}
-          />
+          <Suspense fallback={lazyFallback}>
+            <GambleBoard
+              supabase={supabase}
+              session={session}
+              teamConfig={TEAM_CONFIG}
+              isMobile={isMobile}
+              onChanged={refreshScores}
+            />
+          </Suspense>
         </>
       )}
 
       {/* ========================================================= */}
-      {/* 📅 [PAGE 4] 일정 달력 탭 */}
+      {/* [PAGE 4] 일정 수첩 (다이어리 달력) */}
       {/* ========================================================= */}
       {activeTab === 'calendar' && (
-        <section className="card" style={{ background: '#fff', borderRadius: '16px', padding: '20px', border: '1px solid #e2e8f0' }}>
+        <section className="card" style={{ background: '#FFFEFA' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#1e293b' }}>
-              {year}년 {month + 1}월 일정
-            </h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <h2 className="ck-title" style={{ margin: 0, fontSize: '21px', color: 'var(--ck-ink)' }}>
+                {year}년 {month + 1}월 수첩
+              </h2>
+              <span className="ck-tape" style={{ background: '#DCF0FF' }}>내전 · 생일</span>
+            </div>
             <div style={{ display: 'flex', gap: '6px' }}>
-              <button onClick={prevMonth} style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer' }}>
+              <button type="button" onClick={prevMonth} className="ck-btn ck-btn-white" style={{ padding: '6px 10px' }}>
                 <ChevronLeft size={16} />
               </button>
-              <button onClick={nextMonth} style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer' }}>
+              <button type="button" onClick={() => { setCurrentDate(new Date()); setSelectedDateStr(kstTodayStr) }} className="ck-btn ck-btn-white" style={{ padding: '6px 11px', fontSize: '12px' }}>
+                오늘
+              </button>
+              <button type="button" onClick={nextMonth} className="ck-btn ck-btn-white" style={{ padding: '6px 10px' }}>
                 <ChevronRight size={16} />
               </button>
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px', textAlign: 'center', fontWeight: '700', fontSize: '12px', color: '#64748b', marginBottom: '8px' }}>
-            <div style={{ color: '#ef4444' }}>일</div>
+          <div className="ck-title" style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '5px', textAlign: 'center', fontSize: '13px', color: 'var(--ck-ink-soft)', marginBottom: '8px' }}>
+            <div style={{ color: '#C93B52' }}>일</div>
             <div>월</div><div>화</div><div>수</div><div>목</div><div>금</div>
-            <div style={{ color: '#3b82f6' }}>토</div>
+            <div style={{ color: '#2B72B8' }}>토</div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '5px' }}>
             {Array.from({ length: firstDayOfWeek }).map((_, i) => (
-              <div key={`empty-${i}`} style={{ height: isMobile ? '48px' : '70px', background: '#f8fafc', borderRadius: '8px' }} />
+              <div key={`empty-${i}`} style={{ height: isMobile ? '52px' : '74px', background: '#FAF4E8', borderRadius: '12px', border: '1.5px dashed #E8D9C5' }} />
             ))}
 
             {Array.from({ length: daysInMonth }).map((_, i) => {
@@ -1508,50 +1885,61 @@ export default function App() {
               const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`
               const daySchedules = schedules.filter((s) => isScheduleForDate(s, dateStr))
               const isSelected = selectedDateStr === dateStr
+              const isToday = dateStr === kstTodayStr
 
               return (
                 <div
                   key={dateStr}
                   onClick={() => setSelectedDateStr(dateStr)}
                   style={{
-                    height: isMobile ? '48px' : '70px', padding: '4px', borderRadius: '8px',
-                    border: isSelected ? '2px solid #8b5cf6' : dateStr === kstTodayStr ? '1px solid #a78bfa' : '1px solid #f1f5f9',
-                    background: isSelected ? '#f5f3ff' : '#fff', cursor: 'pointer', display: 'flex', flexDirection: 'column', overflow: 'hidden'
+                    height: isMobile ? '52px' : '74px',
+                    padding: '5px',
+                    borderRadius: '12px',
+                    border: isSelected ? '2.5px solid var(--ck-ink)' : isToday ? '2px solid #F4B942' : '1.5px solid var(--ck-line)',
+                    background: isSelected ? '#FFF3C4' : isToday ? '#FFFDF0' : '#FFFFFF',
+                    boxShadow: isSelected ? '0 2px 0 var(--ck-ink)' : 'none',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    overflow: 'hidden'
                   }}
                 >
-                  <span style={{ fontSize: '11px', fontWeight: '700', color: isSelected ? '#6d28d9' : '#334155' }}>
+                  <span className="ck-title" style={{ fontSize: '12px', color: isSelected ? '#9A4A12' : 'var(--ck-ink)' }}>
                     {dayNum}
                   </span>
 
                   {isMobile ? (
                     <div style={{ display: 'flex', gap: '3px', flexWrap: 'wrap', marginTop: '4px', alignItems: 'center' }}>
                       {daySchedules.slice(0, 3).map((sch) => (
-                        <span key={sch.id} style={{ width: '7px', height: '7px', borderRadius: '50%', background: sch.category === '생일' ? '#ec4899' : '#0ea5e9' }} />
+                        <span
+                          key={sch.id}
+                          style={{
+                            width: '8px', height: '8px', borderRadius: '50%',
+                            border: '1px solid var(--ck-ink)',
+                            background: sch.category === '생일' ? '#FF9BB0' : '#76BEF7'
+                          }}
+                        />
                       ))}
                       {daySchedules.length > 3 && (
-                        <span style={{ fontSize: '9px', fontWeight: '800', color: '#64748b' }}>+{daySchedules.length - 3}</span>
+                        <span style={{ fontSize: '9px', fontWeight: 800, color: 'var(--ck-ink-soft)' }}>+{daySchedules.length - 3}</span>
                       )}
                     </div>
                   ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginTop: '2px', overflowY: 'auto' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginTop: '3px', overflowY: 'auto' }}>
                       {daySchedules.map((sch) => {
                         const isBirthday = sch.category === '생일'
                         const timeStr = !isBirthday ? getTimeStr(sch.event_date) : ''
-                        const displayTitle = timeStr ? `[${timeStr}] ${sch.title}` : sch.title
-
+                        const displayTitle = timeStr ? `${timeStr} ${sch.title}` : sch.title
                         return (
                           <div
                             key={sch.id}
                             style={{
-                              fontSize: '9px', padding: '1px 3px', borderRadius: '4px',
-                              background: isBirthday ? '#fce7f3' : '#e0f2fe', color: isBirthday ? '#be185d' : '#0369a1',
-                              fontWeight: '700', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                              display: 'flex', alignItems: 'center', gap: '2px'
+                              fontSize: '10px', padding: '1px 5px', borderRadius: '6px',
+                              background: isBirthday ? '#FFD9E5' : '#DCF0FF',
+                              color: isBirthday ? '#9E2A4B' : '#1F5E8E',
+                              fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                             }}
                           >
-                            {isBirthday && sch.created_by_avatar ? (
-                              <img src={sch.created_by_avatar} alt="" style={{ width: '10px', height: '10px', borderRadius: '50%' }} />
-                            ) : null}
                             {displayTitle}
                           </div>
                         )
@@ -1563,15 +1951,17 @@ export default function App() {
             })}
           </div>
 
-          <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px dashed #e2e8f0' }}>
-            <h3 style={{ margin: '0 0 10px 0', fontSize: '14px', fontWeight: '800', color: '#334155' }}>
-              📌 {selectedDateStr} 일정 상세 {selectedSchedules.length > 0 && <span style={{ color: '#8b5cf6' }}>({selectedSchedules.length})</span>}
+          <div style={{ marginTop: '18px', paddingTop: '16px', borderTop: '2px dashed var(--ck-line)' }}>
+            <h3 className="ck-title" style={{ margin: '0 0 10px 0', fontSize: '16px', color: 'var(--ck-ink)' }}>
+              {selectedDateStr} 메모된 일정 {selectedSchedules.length > 0 && <span style={{ color: '#B45309' }}>({selectedSchedules.length}건)</span>}
             </h3>
 
             {selectedSchedules.length === 0 ? (
-              <p style={{ margin: 0, fontSize: '12px', color: '#94a3b8' }}>등록된 일정이 없습니다.</p>
+              <div className="ck-subcard" style={{ background: '#FFFEFA', textAlign: 'center', color: 'var(--ck-ink-soft)', fontSize: '13px', fontWeight: 700 }}>
+                이 날에는 적혀 있는 모임이 없어요. 편히 파르페를 먹으며 쉬어가요!
+              </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {selectedSchedules.map((sch) => renderScheduleCard(sch))}
               </div>
             )}
@@ -1580,114 +1970,148 @@ export default function App() {
       )}
 
       {/* ========================================================= */}
-      {/* 🛡️ [PAGE 5] 관리자 페이지 */}
+      {/* [PAGE 5] 관리자 페이지 */}
       {/* ========================================================= */}
       {activeTab === 'admin' && isAdmin && (
-        <AdminPanel
-          supabase={supabase}
-          teamConfig={TEAM_CONFIG}
-          isMobile={isMobile}
-          onDataChanged={() => {
-            fetchSchedules()
-            fetchTeamScores()
-            fetchUserProfiles()
-            fetchPosts()
-          }}
-        />
+        <Suspense fallback={lazyFallback}>
+          <AdminPanel
+            supabase={supabase}
+            teamConfig={TEAM_CONFIG}
+            isMobile={isMobile}
+            onDataChanged={() => {
+              fetchSchedules()
+              fetchTeamScores()
+              fetchUserProfiles()
+              fetchPosts()
+            }}
+          />
+        </Suspense>
       )}
 
       {/* ========================================================= */}
-      {/* 🎴 [MODAL 1] 제자 프로필 카카오톡 모달 */}
+      {/* [MODAL] 치이카와 제초 검정 자격증 / 제자 수련 수첩 */}
       {/* ========================================================= */}
       {selectedProfileModal.isOpen && (
-        <div 
+        <div
           onClick={handleCloseProfileModal}
           style={{
-            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.6)', backdropFilter: 'blur(4px)',
+            position: 'fixed', inset: 0,
+            backgroundColor: 'rgba(74, 53, 37, 0.52)', backdropFilter: 'blur(3px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px'
-          }} 
+          }}
         >
-          <div 
-            onClick={(e) => e.stopPropagation()} 
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="ck-pop"
             style={{
-              width: '100%', maxWidth: '360px', backgroundColor: '#fff', borderRadius: '20px',
-              overflow: 'hidden', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.15)', position: 'relative'
+              width: '100%', maxWidth: '372px', backgroundColor: '#FFFDF7',
+              borderRadius: '24px', border: '3px solid var(--ck-ink)',
+              boxShadow: '0 8px 0 var(--ck-ink), 0 20px 40px rgba(0,0,0,0.22)',
+              overflow: 'hidden', position: 'relative'
             }}
           >
-            <button 
+            <button
+              type="button"
               onClick={handleCloseProfileModal}
+              aria-label="닫기"
               style={{
-                position: 'absolute', top: '12px', right: '12px', background: 'rgba(0,0,0,0.2)',
-                color: '#fff', border: 'none', borderRadius: '50%', width: '28px', height: '28px',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: 10
+                position: 'absolute', top: '12px', right: '12px', background: '#FFFFFF',
+                color: 'var(--ck-ink)', border: '2px solid var(--ck-ink)', borderRadius: '50%',
+                width: '30px', height: '30px', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                cursor: 'pointer', zIndex: 10
               }}
             >
               <X size={15} />
             </button>
 
-            <div style={{ background: 'linear-gradient(135deg, #fef3c7 0%, #fed7aa 100%)', padding: '24px 16px 16px 16px', textAlign: 'center' }}>
-              <img 
-                src={selectedProfileModal.profile?.avatar_url || RAKKO_MASTER_IMAGE} 
-                alt="프로필" 
-                style={{
-                  width: '76px', height: '76px', borderRadius: '50%', border: '3px solid #fff',
-                  backgroundColor: '#fff', objectFit: 'cover', boxShadow: '0 4px 8px rgba(0,0,0,0.1)', marginBottom: '6px'
-                }}
-              />
-              
-              <h3 style={{ margin: '0 0 4px 0', fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-                {selectedProfileModal.profile?.username || '익명 제자'}
-              </h3>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', flexWrap: 'wrap' }}>
-                {selectedProfileModal.profile?.team_id && (
-                  <span style={{ fontSize: '11px', fontWeight: '700', padding: '2px 8px', borderRadius: '10px', background: 'rgba(255,255,255,0.9)', color: '#0369a1', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                    <img src={TEAM_CONFIG[selectedProfileModal.profile.team_id]?.image || RAKKO_MASTER_IMAGE} alt="" style={{ width: '12px', height: '12px', borderRadius: '50%', objectFit: 'cover' }} />
-                    {TEAM_CONFIG[selectedProfileModal.profile.team_id]?.name || '랏코'}
+            {/* 자격증 상단 헤더 */}
+            {(() => {
+              const p = selectedProfileModal.profile
+              const tCfg = TEAM_CONFIG[p?.team_id] || TEAM_CONFIG.rakko
+              const title = getTitleByPoints(p?.points || 0)
+              return (
+                <div style={{
+                  background: tCfg.pastel || '#FFF5D6',
+                  borderBottom: '2.5px solid var(--ck-ink)',
+                  padding: '20px 16px 16px',
+                  textAlign: 'center',
+                  position: 'relative'
+                }}>
+                  <span className="ck-tape" style={{ marginBottom: '8px', background: '#FFFFFF' }}>
+                    제초·토벌 수련 자격증
                   </span>
-                )}
 
-                {(() => {
-                  const title = getTitleByPoints(selectedProfileModal.profile?.points || 0)
-                  return (
-                    <span style={{ fontSize: '11px', fontWeight: '700', padding: '2px 8px', borderRadius: '10px', background: 'rgba(255,255,255,0.9)', color: title.color }}>
+                  <div style={{ position: 'relative', width: '82px', margin: '4px auto 8px' }}>
+                    <img
+                      src={p?.avatar_url || RAKKO_MASTER_IMAGE}
+                      alt="제자 프로필"
+                      style={{
+                        width: '80px', height: '80px', borderRadius: '50%',
+                        border: '2.5px solid var(--ck-ink)', backgroundColor: '#fff',
+                        objectFit: 'cover', boxShadow: '0 3px 0 var(--ck-ink)'
+                      }}
+                    />
+                    <span
+                      className="ck-title"
+                      style={{
+                        position: 'absolute', right: '-8px', bottom: '0',
+                        background: title.bg, color: title.color,
+                        border: '2px solid var(--ck-ink)', borderRadius: '999px',
+                        padding: '2px 7px', fontSize: '11px', transform: 'rotate(-8deg)'
+                      }}
+                    >
+                      {title.stamp}
+                    </span>
+                  </div>
+
+                  <h3 className="ck-title" style={{ margin: '0 0 6px 0', fontSize: '20px', color: 'var(--ck-ink)' }}>
+                    {p?.username || '익명 제자'}
+                  </h3>
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    {p?.team_id && (
+                      <span className="ck-badge" style={{ background: '#FFFFFF' }}>
+                        <img src={tCfg.image || RAKKO_MASTER_IMAGE} alt="" style={{ width: '14px', height: '14px', borderRadius: '50%', objectFit: 'cover' }} />
+                        {tCfg.name}족
+                      </span>
+                    )}
+                    <span className="ck-badge" style={{ background: title.bg, color: title.color }}>
                       {title.name}
                     </span>
-                  )
-                })()}
-              </div>
-            </div>
+                  </div>
+                </div>
+              )
+            })()}
 
             {selectedProfileModal.loading ? (
-              <div style={{ padding: '30px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
-                프로필 조회 중...
+              <div style={{ padding: '32px', textAlign: 'center', color: 'var(--ck-ink-soft)', fontSize: '13px', fontWeight: 700 }}>
+                수련 기록을 펼쳐보는 중…
               </div>
             ) : (
               <div style={{ padding: '16px' }}>
-                <div style={{ background: '#f8fafc', padding: '10px', borderRadius: '10px', border: '1px solid #f1f5f9', textAlign: 'center', marginBottom: '14px' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b' }}>누적 제초/수련 포인트</span>
-                  <div style={{ fontSize: '16px', fontWeight: '800', color: '#d97706', marginTop: '2px' }}>
-                    {(selectedProfileModal.profile?.points || 0).toLocaleString()} <span style={{ fontSize: '11px', fontWeight: '500' }}>pt</span>
+                <div className="ck-subcard" style={{ textAlign: 'center', marginBottom: '12px', background: '#FFF8E2' }}>
+                  <span style={{ fontSize: '11.5px', fontWeight: 800, color: 'var(--ck-ink-soft)' }}>이번 달 모은 수련 포인트</span>
+                  <div className="ck-title" style={{ fontSize: '22px', color: '#B45309', marginTop: '2px' }}>
+                    {(selectedProfileModal.profile?.points || 0).toLocaleString()} <span style={{ fontSize: '13px' }}>pt</span>
                   </div>
                 </div>
 
                 <div style={{ marginBottom: '14px' }}>
-                  <h4 style={{ margin: '0 0 6px 0', fontSize: '12px', fontWeight: '700', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Gamepad2 size={13} color="#3b82f6" /> 게임 전적 / 티어
-                  </h4>
+                  <div className="ck-title" style={{ margin: '0 0 6px 0', fontSize: '13.5px', color: 'var(--ck-ink)' }}>
+                    내전 전투력 기록
+                  </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', textAlign: 'center' }}>
-                    <div style={{ background: '#fafaf9', padding: '6px 4px', borderRadius: '8px', border: '1px solid #f1f5f9' }}>
-                      <div style={{ fontSize: '10px', color: '#64748b' }}>오버워치</div>
-                      <div style={{ fontSize: '11px', fontWeight: '700', color: '#0284c7', marginTop: '2px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', textAlign: 'center' }}>
+                    <div className="ck-subcard-white" style={{ padding: '8px 6px' }}>
+                      <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--ck-ink-soft)' }}>오버워치</div>
+                      <div className="ck-title" style={{ fontSize: '13px', color: '#1F5E8E', marginTop: '3px' }}>
                         {getOwSummary(selectedProfileModal.profile)}
                       </div>
                     </div>
 
-                    <div style={{ background: '#fafaf9', padding: '6px 4px', borderRadius: '8px', border: '1px solid #f1f5f9' }}>
-                      <div style={{ fontSize: '10px', color: '#64748b' }}>발로란트</div>
-                      <div style={{ fontSize: '11px', fontWeight: '700', color: '#e11d48', marginTop: '2px' }}>
+                    <div className="ck-subcard-white" style={{ padding: '8px 6px' }}>
+                      <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--ck-ink-soft)' }}>발로란트</div>
+                      <div className="ck-title" style={{ fontSize: '13px', color: '#9E2A3B', marginTop: '3px' }}>
                         {selectedProfileModal.profile?.val_tier || '미등록'}
                       </div>
                     </div>
@@ -1695,25 +2119,28 @@ export default function App() {
                 </div>
 
                 <div>
-                  <h4 style={{ margin: '0 0 6px 0', fontSize: '12px', fontWeight: '700', color: '#475569', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <FileText size={13} color="#3b82f6" /> 최근 작성한 글 ({selectedProfileModal.userPosts.length})
-                  </h4>
+                  <div className="ck-title" style={{ margin: '0 0 6px 0', fontSize: '13.5px', color: 'var(--ck-ink)' }}>
+                    최근 담벼락에 붙인 쪽지 ({selectedProfileModal.userPosts.length})
+                  </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '110px', overflowY: 'auto' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '116px', overflowY: 'auto' }}>
                     {selectedProfileModal.userPosts.length === 0 ? (
-                      <p style={{ margin: 0, fontSize: '11px', color: '#94a3b8', textAlign: 'center', padding: '8px 0' }}>
-                        작성한 글이 없습니다.
+                      <p style={{ margin: 0, fontSize: '12px', color: 'var(--ck-ink-faint)', textAlign: 'center', padding: '10px 0', fontWeight: 700 }}>
+                        아직 붙여둔 쪽지가 없어요.
                       </p>
                     ) : (
                       selectedProfileModal.userPosts.map((post) => (
-                        <div 
-                          key={post.id} 
-                          style={{ padding: '5px 8px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                        <div
+                          key={post.id}
+                          style={{
+                            padding: '6px 10px', background: '#FFFFFF', borderRadius: '10px',
+                            border: '1.5px solid var(--ck-line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+                          }}
                         >
-                          <span style={{ fontSize: '11px', fontWeight: '600', color: '#334155', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '200px' }}>
+                          <span style={{ fontSize: '12px', fontWeight: 800, color: 'var(--ck-ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '210px' }}>
                             {post.title}
                           </span>
-                          <span style={{ fontSize: '10px', color: '#94a3b8' }}>
+                          <span style={{ fontSize: '11px', color: 'var(--ck-ink-faint)', fontWeight: 700 }}>
                             {new Date(post.created_at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}
                           </span>
                         </div>
@@ -1724,6 +2151,18 @@ export default function App() {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* 말풍선 토스트 알림 (브라우저 alert 대체) */}
+      {toast && (
+        <div className="ck-toast" role="status">
+          <img
+            src={RAKKO_MASTER_IMAGE}
+            alt=""
+            style={{ width: '28px', height: '28px', borderRadius: '50%', border: '1.5px solid var(--ck-ink)', background: '#FFE79B', objectFit: 'cover', flexShrink: 0 }}
+          />
+          <span>{toast}</span>
         </div>
       )}
     </div>

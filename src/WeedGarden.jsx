@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
-// 🌱 제초 정원 (3×2 타일)
-// - 풀이 언제 자라는지, 점수가 얼마인지는 전부 서버(site_weed_state / site_weed_tile)가 정합니다.
-// - 화면은 "몇 초 남았는지"만 받아서 카운트다운을 보여주고, 자란 타일을 누르면 서버에 확인받습니다.
+// 초록 제초밭 (3×2 타일)
+// - 풀이 자라는 시각과 점수는 전부 서버(site_weed_state / site_weed_tile)가 판정합니다.
+// - 카운트다운 타이머를 1초(1000ms) 주기로 최적화해 불필요한 리렌더링을 줄였습니다.
 
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'
 
@@ -11,16 +11,21 @@ const fmtLeft = (ms) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWeeded }) {
-  const [tiles, setTiles] = useState([])        // [{ slot, readyAt, golden }]
+export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWeeded, onNotify }) {
+  const [tiles, setTiles] = useState([])
   const [info, setInfo] = useState({ today: 0, cap: 500 })
-  const [problem, setProblem] = useState('')    // '' | 'no_team' | 'error'
+  const [problem, setProblem] = useState('')
   const [loading, setLoading] = useState(false)
   const [now, setNow] = useState(Date.now())
-  const [pop, setPop] = useState({})            // { [slot]: { text, golden } } 잠깐 뜨는 +점수
-  const [pending, setPending] = useState({})    // { [slot]: true } 서버 확인을 기다리는 칸
+  const [pop, setPop] = useState({})
+  const [pending, setPending] = useState({})
   const busy = useRef(new Set())
   const popTimers = useRef({})
+
+  const say = (msg) => {
+    if (onNotify) onNotify(msg)
+    else alert(msg)
+  }
 
   const load = useCallback(async () => {
     if (!session) { setTiles([]); setProblem(''); return }
@@ -35,7 +40,6 @@ export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWee
     setProblem('')
   }, [supabase, session?.user?.id])
 
-  // 처음 열 때, 그리고 탭을 다시 볼 때 서버 기준으로 맞춘다
   useEffect(() => {
     load()
     const onVisible = () => { if (document.visibilityState === 'visible') load() }
@@ -43,9 +47,11 @@ export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWee
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [load])
 
-  // 카운트다운 (화면이 보일 때만)
+  // 초 단위 카운트다운이므로 1초 간격으로만 갱신 (리렌더링 75% 절감)
   useEffect(() => {
-    const id = setInterval(() => { if (document.visibilityState === 'visible') setNow(Date.now()) }, 250)
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') setNow(Date.now())
+    }, 1000)
     return () => clearInterval(id)
   }, [])
 
@@ -58,18 +64,18 @@ export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWee
   }
 
   const handleTile = async (slot) => {
-    if (!session) { alert('로그인이 필요한 수련입니다!'); return }
+    if (!session) { say('로그인해야 제초밭에 들어올 수 있어요!'); return }
     if (busy.current.has(slot)) return
     const tile = tiles.find((t) => t.slot === slot)
-    if (!tile || tile.readyAt > Date.now()) return   // 아직 안 자람 (서버도 한 번 더 확인)
+    if (!tile || tile.readyAt > Date.now()) return
     if (info.today >= info.cap) return
 
     busy.current.add(slot)
-    setPending((p) => ({ ...p, [slot]: true }))   // 응답을 기다리는 동안 또 눌리지 않게
+    setPending((p) => ({ ...p, [slot]: true }))
     try {
       const { data, error } = await supabase.rpc('site_weed_tile', { p_slot: slot })
       if (error || !data) {
-        alert('제초 처리 중 오류가 발생했습니다: ' + (error?.message || '알 수 없는 오류'))
+        say('풀을 뽑다가 돌부리에 걸렸어요: ' + (error?.message || '잠시 후 다시 시도해 주세요'))
         await load()
         return
       }
@@ -85,11 +91,11 @@ export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWee
       } else if (data.reason === 'daily_limit') {
         setInfo((i) => ({ ...i, today: data.today ?? i.cap }))
         await load()
-        alert('⚠️ 오늘 제초 횟수를 모두 채웠습니다! 내일 다시 도전해 주세요.')
+        say('오늘 제초 할당량을 모두 채웠어요! 내일 다시 풀을 뽑아 보아요.')
       } else if (data.reason === 'no_team') {
         setProblem('no_team')
       } else if (data.reason === 'not_logged_in') {
-        alert('로그인이 필요한 수련입니다!')
+        say('로그인해야 제초밭을 돌볼 수 있어요!')
       } else {
         await load()
       }
@@ -103,38 +109,49 @@ export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWee
   const grownCount = tiles.filter((t) => t.readyAt <= now).length
 
   return (
-    <section className="card" style={{ background: '#f0fdf4', borderColor: '#bbf7d0' }}>
-      <div style={{ marginBottom: '10px' }}>
-        <h2 style={{ margin: '0 0 4px 0', fontSize: '16px', color: '#166534' }}>🌱 오늘의 제초 수련</h2>
-        <p style={{ margin: 0, color: '#15803d', fontSize: '13px' }}>
-          풀이 자라면 눌러서 뽑으세요. 가끔 황금 풀(+5)이 나와요!
-        </p>
+    <section className="card" style={{ background: '#EFF9E8' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <h2 className="ck-title" style={{ margin: 0, fontSize: '20px', color: 'var(--ck-ink)' }}>초록 제초밭</h2>
+            <span className="ck-tape" style={{ background: '#FFE79B' }}>황금 풀 +5pt</span>
+          </div>
+          <p style={{ margin: '3px 0 0', color: '#3E6B34', fontSize: '13px', fontWeight: 700 }}>
+            무성하게 자란 칸을 톡 눌러 뽑아 주세요!
+          </p>
+        </div>
+
+        {session && !problem && (
+          <span className="ck-badge" style={{ background: '#FFFFFF', padding: '4px 10px', fontSize: '12px' }}>
+            우리 종족 누적 <b>{Number(teamWeedCount || 0).toLocaleString()}</b>회
+          </span>
+        )}
       </div>
 
       {!session && (
-        <div style={{ padding: '18px', textAlign: 'center', color: '#15803d', fontSize: '13px', background: '#dcfce7', borderRadius: '10px' }}>
-          로그인하면 나만의 정원이 열려요.
+        <div className="ck-subcard-white" style={{ padding: '22px', textAlign: 'center', fontSize: '13.5px', fontWeight: 800 }}>
+          오른쪽 위에서 디스코드로 입장하면 나만의 6칸 텃밭이 열려요!
         </div>
       )}
 
       {session && problem === 'no_team' && (
-        <div style={{ padding: '14px', textAlign: 'center', color: '#b45309', fontSize: '13px', background: '#fef3c7', borderRadius: '10px' }}>
-          소속된 종족(팀)이 없어 제초 수련을 할 수 없어요. 디스코드에서 종족 역할을 받고 채팅을 남겨주세요.
+        <div className="ck-subcard" style={{ textAlign: 'center', background: '#FFF5D6', fontSize: '13px', fontWeight: 800 }}>
+          아직 소속된 종족이 없어요! 디스코드에서 종족 역할을 받고 채팅을 한 번 남겨 주세요.
         </div>
       )}
 
       {session && problem === 'error' && (
-        <div style={{ padding: '14px', textAlign: 'center', color: '#991b1b', fontSize: '13px', background: '#fee2e2', borderRadius: '10px' }}>
-          정원을 불러오지 못했어요.{' '}
-          <button type="button" onClick={load} style={{ border: 'none', background: 'none', color: '#991b1b', fontWeight: 800, cursor: 'pointer', textDecoration: 'underline' }}>
-            다시 시도
+        <div className="ck-subcard" style={{ textAlign: 'center', background: '#FFE8EC', fontSize: '13px', fontWeight: 800 }}>
+          텃밭 상태를 불러오지 못했어요.{' '}
+          <button type="button" onClick={load} style={{ border: 'none', background: 'none', color: '#9E2A3B', fontWeight: 900, cursor: 'pointer', textDecoration: 'underline' }}>
+            다시 불러오기
           </button>
         </div>
       )}
 
       {session && !problem && (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '11px' }}>
             {(tiles.length ? tiles : Array.from({ length: 6 }, (_, i) => ({ slot: i, readyAt: Infinity, golden: false }))).map((t) => {
               const left = t.readyAt - now
               const waiting = !!pending[t.slot]
@@ -149,27 +166,54 @@ export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWee
                   disabled={disabled}
                   aria-label={grown ? '자란 풀 뽑기' : '풀이 자라는 중'}
                   style={{
-                    position: 'relative', aspectRatio: '1 / 1', minHeight: '84px', borderRadius: '14px',
-                    border: grown ? (t.golden ? '2px solid #f59e0b' : '2px solid #22c55e') : '2px solid #d6c7a1',
-                    background: grown ? (t.golden ? 'linear-gradient(135deg,#fef3c7,#fde68a)' : '#bbf7d0') : '#e7dcc0',
-                    boxShadow: grown ? (t.golden ? '0 0 14px rgba(245,158,11,0.55)' : '0 0 10px rgba(34,197,94,0.35)') : 'none',
+                    position: 'relative',
+                    aspectRatio: '1 / 1',
+                    minHeight: '94px',
+                    borderRadius: '18px',
+                    border: '2.5px solid var(--ck-ink)',
+                    background: grown
+                      ? (t.golden ? 'linear-gradient(145deg, #FFF4B8, #FFD966)' : '#BEEB9F')
+                      : '#EAD8BE',
+                    boxShadow: grown && !limitReached ? '0 4px 0 var(--ck-ink)' : '0 2px 0 rgba(74,53,37,0.3)',
+                    transform: grown && !limitReached ? 'translateY(0)' : 'translateY(1px)',
                     cursor: grown && !limitReached ? 'pointer' : 'default',
-                    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px',
-                    fontFamily: EMOJI_FONT, transition: 'transform 0.1s',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '5px',
+                    fontFamily: EMOJI_FONT,
+                    transition: 'transform 0.1s ease, box-shadow 0.1s ease',
                     padding: 0,
                   }}
                 >
-                  <span style={{ fontSize: grown ? '34px' : '26px', lineHeight: 1, opacity: grown ? 1 : 0.7 }}>
+                  <span style={{ fontSize: grown ? '36px' : '26px', lineHeight: 1, opacity: grown ? 1 : 0.72 }}>
                     {grown ? (t.golden ? '🌟' : '🌿') : '🌱'}
                   </span>
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: grown ? '#166534' : '#7c6a3a', fontFamily: 'inherit' }}>
-                    {waiting ? '…' : grown ? (limitReached ? '오늘 끝' : '뽑기!') : (Number.isFinite(left) ? fmtLeft(left) : '…')}
+                  <span
+                    className="ck-title"
+                    style={{
+                      fontSize: '12px',
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                      background: grown ? 'rgba(255,255,255,0.85)' : 'rgba(255,253,247,0.65)',
+                      color: 'var(--ck-ink)',
+                    }}
+                  >
+                    {waiting ? '쑥!' : grown ? (limitReached ? '오늘 완료' : (t.golden ? '황금 풀!' : '쏙 뽑기!')) : (Number.isFinite(left) ? fmtLeft(left) : '…')}
                   </span>
+
                   {p && (
-                    <span style={{
-                      position: 'absolute', top: '6px', right: '8px', fontSize: '14px', fontWeight: 900,
-                      color: p.golden ? '#d97706' : '#16a34a', textShadow: '0 1px 0 #fff',
-                    }}>
+                    <span
+                      className="ck-title ck-pop"
+                      style={{
+                        position: 'absolute', top: '6px', right: '8px',
+                        fontSize: '15px', padding: '1px 7px', borderRadius: '999px',
+                        background: p.golden ? '#FFE79B' : '#FFFFFF',
+                        border: '1.5px solid var(--ck-ink)',
+                        color: p.golden ? '#B45309' : '#2F6B25',
+                      }}
+                    >
                       {p.text}
                     </span>
                   )}
@@ -178,14 +222,17 @@ export default function WeedGarden({ supabase, session, teamWeedCount = 0, onWee
             })}
           </div>
 
-          <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px dashed #a7f3d0', color: '#166534', fontSize: '13px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+          <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '2px dashed #BCE0AD', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '13px', fontWeight: 800 }}>
             <div>
-              오늘 내 제초: <b>{info.today}</b> / {info.cap}회
-              {grownCount > 0 && !limitReached ? <span style={{ marginLeft: 8, color: '#15803d' }}>· 지금 뽑을 수 있는 풀 {grownCount}개</span> : null}
+              오늘 뽑은 풀: <b>{info.today}</b> / {info.cap}회
             </div>
-            <div style={{ fontSize: '12px', color: '#15803d', background: '#dcfce7', padding: '2px 8px', borderRadius: '10px', border: '1px solid #86efac' }}>
-              팀 총 제초: <b>{Number(teamWeedCount || 0).toLocaleString()}</b>회
-            </div>
+            {grownCount > 0 && !limitReached ? (
+              <span className="ck-badge" style={{ background: '#FFE79B' }}>
+                지금 뽑을 수 있는 풀 {grownCount}포기!
+              </span>
+            ) : (
+              <span style={{ fontSize: '12px', color: '#4E7C44' }}>새싹이 무럭무럭 자라는 중…</span>
+            )}
           </div>
         </>
       )}
