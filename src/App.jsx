@@ -25,7 +25,7 @@ const TEAM_CONFIG = {
   kurimanju: { name: '카니', image: '/kurimanju.png' },
   shisa: { name: '시사', image: '/shisa.png' },
   // 🔜 공개 전 종족: soon:true 면 순위·게시판 선택에서 숨겨요. 오픈하는 날 soon 줄만 지우면 끝!
-  anoko: { name: '아노코', image: '/anoko.png', soon: true },
+  anoko: { name: '아노코', image: '/anoko.png' },
 }
 // 공개된 종족만 (순위·게시판 필터·글쓰기 선택용)
 const OPEN_TEAMS = Object.entries(TEAM_CONFIG).filter(([, info]) => !info.soon)
