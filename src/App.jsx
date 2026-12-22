@@ -943,6 +943,7 @@ export default function App() {
 
   return (
     <div style={{ maxWidth: '840px', margin: '0 auto', padding: isMobile ? '12px 10px 36px' : '22px 16px 48px' }}>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap" />
       {/* 1. 상단 마을 간판 헤더 */}
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isMobile ? '14px' : '18px', gap: '10px' }}>
         <div
