@@ -3,7 +3,8 @@ import './App.css'
 import { supabase } from './supabaseClient'
 import {
   LogIn, LogOut, Send, Heart, Clock, Trash2, X, Upload, MessageCircle,
-  ChevronLeft, ChevronRight, RotateCcw, Shield, ExternalLink, Download, CalendarPlus, ArrowLeft
+  ChevronLeft, ChevronRight, RotateCcw, Shield, ExternalLink, Download, CalendarPlus, ArrowLeft,
+  BookOpen, Plus, Pencil
 } from 'lucide-react'
 import SeasonStats from './SeasonStats'
 
@@ -138,6 +139,14 @@ const CATEGORY_STYLE = {
   '공구': { bg: '#E2F6D5', color: '#2C6A24' },
 }
 const getCategoryStyle = (category) => CATEGORY_STYLE[category] || { bg: '#F5EFE6', color: '#5E4938' }
+
+const DIARY_MOODS = [
+  { id: '여행 기록', emoji: '✈️', bg: '#DCF0FF', color: '#1F5E8E' },
+  { id: '하루 일기', emoji: '📖', bg: '#FFF2B8', color: '#7D4E12' },
+  { id: '맛집 · 일상', emoji: '🍜', bg: '#FFE2E7', color: '#9E2A3B' },
+  { id: '추억 · 사진', emoji: '📸', bg: '#E2F6D5', color: '#2C6A24' },
+]
+const getDiaryMood = (mood) => DIARY_MOODS.find((m) => m.id === mood) || DIARY_MOODS[0]
 
 const parseScheduleStart = (dateStr) => {
   const m = String(dateStr || '').trim().match(/(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/)
@@ -304,7 +313,7 @@ export default function App() {
   const [newTitle, setNewTitle] = useState('')
   const [newContent, setNewContent] = useState('')
   const [newCategory, setNewCategory] = useState('자유')
-  const [postTeam, setPostTeam] = useState('rakko')
+  const [syncedTeamId, setSyncedTeamId] = useState(null)
 
   const [imageFile, setImageFile] = useState(null)
   const [imagePreview, setImagePreview] = useState(null)
@@ -316,6 +325,20 @@ export default function App() {
   const [likedPostIds, setLikedPostIds] = useState([])
 
   const [schedules, setSchedules] = useState([])
+  const [diaries, setDiaries] = useState([])
+  const [diariesLoaded, setDiariesLoaded] = useState(false)
+  const [diaryViewMode, setDiaryViewMode] = useState('day') // day | month
+  const [diaryFormOpen, setDiaryFormOpen] = useState(false)
+  const [editingDiaryId, setEditingDiaryId] = useState(null)
+  const [diaryMood, setDiaryMood] = useState('여행 기록')
+  const [diaryDateInput, setDiaryDateInput] = useState(getKstToday())
+  const [diaryTitle, setDiaryTitle] = useState('')
+  const [diaryContent, setDiaryContent] = useState('')
+  const [diaryImageFile, setDiaryImageFile] = useState(null)
+  const [diaryImagePreview, setDiaryImagePreview] = useState(null)
+  const [diaryExistingImage, setDiaryExistingImage] = useState(null)
+  const [diarySubmitting, setDiarySubmitting] = useState(false)
+
   const [currentDate, setCurrentDate] = useState(new Date())
   const [selectedDateStr, setSelectedDateStr] = useState(getKstToday())
 
@@ -387,8 +410,10 @@ export default function App() {
           }
 
           if (existingProfile.team_id) {
-            setPostTeam(existingProfile.team_id)
+            setSyncedTeamId(existingProfile.team_id)
             fetchMyTeamInfo(existingProfile.team_id)
+          } else {
+            setSyncedTeamId(null)
           }
         } else {
           await supabase.from('user_profiles').insert({
@@ -418,6 +443,7 @@ export default function App() {
     fetchTeamScores()
     fetchUserProfiles()
     fetchSchedules()
+    fetchDiaries()
 
     return () => subscription.unsubscribe()
   }, [])
@@ -508,6 +534,18 @@ export default function App() {
 
       setSchedules(combinedSchedules)
     } catch (err) {}
+  }
+
+  const fetchDiaries = async () => {
+    const { data, error } = await supabase
+      .from('calendar_diaries')
+      .select('*')
+      .order('entry_date', { ascending: false })
+      .order('id', { ascending: false })
+    if (!error && data) {
+      setDiaries(data)
+      setDiariesLoaded(true)
+    }
   }
 
   const handleOpenProfileModal = async (userId, authorName, authorAvatar) => {
@@ -684,6 +722,7 @@ export default function App() {
   const handleCreatePost = async (e) => {
     e.preventDefault()
     if (!session) { notify('로그인한 뒤에 글을 남길 수 있어요!'); return }
+    if (!myTeamId) { notify('소속 종족이 없어 글을 작성할 수 없어요. 디스코드에서 종족 역할을 확인해 주세요!'); return }
     if (!newTitle.trim() || !newContent.trim()) { notify('제목과 이야기를 모두 적어 주세요.'); return }
 
     setIsSubmitting(true)
@@ -709,7 +748,7 @@ export default function App() {
       {
         user_id: userId,
         author_name: authorName,
-        team_id: postTeam,
+        team_id: myTeamId,
         category: newCategory,
         title: newTitle.trim(),
         content: newContent.trim(),
@@ -725,8 +764,145 @@ export default function App() {
       setNewContent('')
       setImageFile(null)
       setImagePreview(null)
-      notify('마을 회관 칠판에 새 글을 붙였어요!')
+      notify('내 종족 담벼락에 새 글을 붙였어요!')
       fetchPosts()
+    }
+  }
+
+  const resetDiaryForm = () => {
+    setDiaryFormOpen(false)
+    setEditingDiaryId(null)
+    setDiaryMood('여행 기록')
+    setDiaryDateInput(selectedDateStr || kstTodayStr)
+    setDiaryTitle('')
+    setDiaryContent('')
+    setDiaryImageFile(null)
+    setDiaryImagePreview(null)
+    setDiaryExistingImage(null)
+  }
+
+  const openNewDiaryForm = (dateStr = selectedDateStr) => {
+    if (!session) { notify('로그인한 뒤에 일기를 남길 수 있어요!'); return }
+    setEditingDiaryId(null)
+    setDiaryMood('여행 기록')
+    setDiaryDateInput(dateStr || kstTodayStr)
+    setDiaryTitle('')
+    setDiaryContent('')
+    setDiaryImageFile(null)
+    setDiaryImagePreview(null)
+    setDiaryExistingImage(null)
+    setDiaryFormOpen(true)
+  }
+
+  const openEditDiaryForm = (entry) => {
+    setEditingDiaryId(entry.id)
+    setDiaryMood(entry.mood || '여행 기록')
+    setDiaryDateInput(String(entry.entry_date).slice(0, 10))
+    setDiaryTitle(entry.title || '')
+    setDiaryContent(entry.content || '')
+    setDiaryImageFile(null)
+    setDiaryImagePreview(entry.image_url || null)
+    setDiaryExistingImage(entry.image_url || null)
+    setDiaryFormOpen(true)
+  }
+
+  const handleDiaryImageChange = (e) => {
+    const file = e.target.files[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) { notify('그림(이미지) 파일만 올릴 수 있어요.'); return }
+    if (file.size > 5 * 1024 * 1024) { notify('사진 크기는 5MB 이하만 올릴 수 있어요.'); return }
+    setDiaryImageFile(file)
+    setDiaryImagePreview(URL.createObjectURL(file))
+  }
+
+  const handleRemoveDiaryImage = () => {
+    setDiaryImageFile(null)
+    setDiaryImagePreview(null)
+    setDiaryExistingImage(null)
+  }
+
+  const handleSaveDiary = async (e) => {
+    e.preventDefault()
+    if (!session) { notify('로그인한 뒤에 일기를 남길 수 있어요!'); return }
+    if (!diaryDateInput) { notify('날짜를 선택해 주세요.'); return }
+    if (!diaryTitle.trim() || !diaryContent.trim()) { notify('제목과 일기 내용을 모두 적어 주세요.'); return }
+
+    setDiarySubmitting(true)
+    let finalImageUrl = diaryExistingImage
+    if (diaryImageFile) {
+      const fileExt = diaryImageFile.name.split('.').pop()
+      const fileName = `diary/${Date.now()}_${Math.random().toString(36).substring(2)}.${fileExt}`
+      const { error: uploadError } = await supabase.storage.from('post-images').upload(fileName, diaryImageFile)
+      if (uploadError) {
+        notify('사진 업로드 실패: ' + uploadError.message)
+        setDiarySubmitting(false)
+        return
+      }
+      const { data: urlData } = supabase.storage.from('post-images').getPublicUrl(fileName)
+      finalImageUrl = urlData.publicUrl
+    }
+
+    const authorName = session.user.user_metadata?.full_name || session.user.user_metadata?.name || '무명 제자'
+    const avatarUrl = session.user.user_metadata?.avatar_url || ''
+    let error = null
+
+    if (editingDiaryId) {
+      const res = await supabase
+        .from('calendar_diaries')
+        .update({
+          entry_date: diaryDateInput,
+          mood: diaryMood,
+          title: diaryTitle.trim(),
+          content: diaryContent.trim(),
+          image_url: finalImageUrl,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', editingDiaryId)
+      error = res.error
+    } else {
+      const res = await supabase.from('calendar_diaries').insert([
+        {
+          entry_date: diaryDateInput,
+          user_id: session.user.id,
+          discord_id: myDiscordId || null,
+          author_name: authorName,
+          author_avatar: avatarUrl,
+          team_id: myTeamId,
+          mood: diaryMood,
+          title: diaryTitle.trim(),
+          content: diaryContent.trim(),
+          image_url: finalImageUrl,
+        }
+      ])
+      error = res.error
+    }
+
+    setDiarySubmitting(false)
+    if (error) {
+      notify('일기 저장 실패: ' + error.message)
+    } else {
+      setSelectedDateStr(diaryDateInput)
+      const [yy, mm] = diaryDateInput.split('-').map(Number)
+      if (yy && mm) setCurrentDate(new Date(yy, mm - 1, 1))
+      notify(editingDiaryId ? '일기를 수정했어요!' : '수첩에 새 일기를 남겼어요!')
+      resetDiaryForm()
+      fetchDiaries()
+    }
+  }
+
+  const handleDeleteDiary = async (entry) => {
+    if (!session) return
+    if (session.user.id !== entry.user_id && !isAdmin) {
+      notify('내가 쓴 일기만 지울 수 있어요.')
+      return
+    }
+    if (!window.confirm(`'${entry.title}' 일기를 지울까요?`)) return
+
+    const { error } = await supabase.from('calendar_diaries').delete().eq('id', entry.id)
+    if (error) notify('삭제 실패: ' + error.message)
+    else {
+      notify('일기를 지웠어요.')
+      fetchDiaries()
     }
   }
 
@@ -787,9 +963,18 @@ export default function App() {
   }, [allProfiles])
 
   const kstTodayStr = getKstToday()
+  const currentMonthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`
   const selectedSchedules = useMemo(
     () => schedules.filter((s) => isScheduleForDate(s, selectedDateStr)),
     [schedules, selectedDateStr]
+  )
+  const selectedDiaries = useMemo(
+    () => diaries.filter((d) => String(d.entry_date).slice(0, 10) === selectedDateStr),
+    [diaries, selectedDateStr]
+  )
+  const monthDiaries = useMemo(
+    () => diaries.filter((d) => String(d.entry_date).slice(0, 7) === currentMonthPrefix),
+    [diaries, currentMonthPrefix]
   )
 
   // 광장 상단에 띄워줄 오늘·다가오는 일정 (7일 이내 최대 2개)
@@ -808,10 +993,14 @@ export default function App() {
     return list.sort((a, b) => a._diff - b._diff).slice(0, 2)
   }, [schedules, kstTodayStr])
 
+  const myDiscordId = session?.user?.user_metadata?.provider_id || session?.user?.user_metadata?.sub || ''
   const myProfileInList = useMemo(() => {
     if (!session?.user?.id) return null
-    return allProfiles.find((p) => p.user_id === session.user.id) || null
-  }, [allProfiles, session?.user?.id])
+    return allProfiles.find(
+      (p) => p.user_id === session.user.id || (myDiscordId && p.discord_id === myDiscordId)
+    ) || null
+  }, [allProfiles, session?.user?.id, myDiscordId])
+  const myTeamId = myProfileInList?.team_id || syncedTeamId || null
 
   const renderScheduleCard = (sch) => {
     const isBirthday = sch.category && sch.category.includes('생일')
@@ -1553,47 +1742,53 @@ export default function App() {
             })}
           </div>
 
-          {/* 글쓰기 메모지 */}
+          {/* 글쓰기 메모지 (무조건 본인 종족 게시판으로 등록) */}
           <form onSubmit={handleCreatePost} className="ck-subcard" style={{ marginBottom: '20px' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px' }}>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <select
-                  value={postTeam}
-                  onChange={(e) => setPostTeam(e.target.value)}
-                  className="ck-select"
-                  style={{ flex: 1 }}
-                >
-                  {OPEN_TEAMS.map(([id, info]) => (
-                    <option key={id} value={id}>[{info.name}] 담벼락</option>
-                  ))}
-                </select>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <div style={{
+                  flex: '1 1 160px', display: 'flex', alignItems: 'center', gap: '7px',
+                  padding: '8px 12px', borderRadius: '12px', border: '2px solid var(--ck-ink)',
+                  background: myTeamId ? (TEAM_CONFIG[myTeamId]?.pastel || '#FFF5D6') : '#F8FAFC',
+                  fontSize: '13px', fontWeight: 800, color: 'var(--ck-ink)'
+                }}>
+                  {myTeamId ? (
+                    <>
+                      <img src={TEAM_CONFIG[myTeamId]?.image || RAKKO_MASTER_IMAGE} alt="" style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--ck-ink)' }} />
+                      <span>[{TEAM_CONFIG[myTeamId]?.name || myTeamId}] 담벼락</span>
+                    </>
+                  ) : (
+                    <span style={{ color: 'var(--ck-ink-soft)' }}>
+                      {session ? '소속 종족 없음 (디스코드 역할 필요)' : '내 종족 담벼락 자동 배정'}
+                    </span>
+                  )}
+                </div>
 
                 <select
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value)}
                   className="ck-select"
-                  style={{ flex: 1 }}
+                  style={{ flex: '1 1 120px' }}
                 >
                   <option value="자유">일상 이야기</option>
-                  <option value="수련인증">수련 인증</option>
                   <option value="질문">궁금해요</option>
                 </select>
               </div>
 
               <input
                 type="text"
-                placeholder={session ? '제목을 적어 주세요' : '로그인하면 담벼락에 쪽지를 붙일 수 있어요'}
+                placeholder={!session ? '로그인하면 내 종족 담벼락에 쪽지를 붙일 수 있어요' : !myTeamId ? '디스코드에서 종족 역할을 받은 후 작성할 수 있어요' : '제목을 적어 주세요'}
                 value={newTitle}
-                disabled={!session || isSubmitting}
+                disabled={!session || !myTeamId || isSubmitting}
                 onChange={(e) => setNewTitle(e.target.value)}
                 className="ck-input"
               />
             </div>
 
             <textarea
-              placeholder={session ? '오늘 먹은 맛있는 간식이나 내전·수련 이야기를 들려주세요…' : '오른쪽 위에서 디스코드로 입장해 보세요!'}
+              placeholder={!session ? '오른쪽 위에서 디스코드로 입장해 보세요!' : !myTeamId ? '소속 종족이 확인되면 글을 작성할 수 있어요.' : '오늘 있었던 이야기나 종족 소식을 자유롭게 남겨 보세요…'}
               value={newContent}
-              disabled={!session || isSubmitting}
+              disabled={!session || !myTeamId || isSubmitting}
               onChange={(e) => setNewContent(e.target.value)}
               rows={3}
               className="ck-textarea"
@@ -1622,21 +1817,21 @@ export default function App() {
             )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              <label className="ck-btn ck-btn-white" style={{ padding: '6px 12px', fontSize: '12.5px', opacity: session ? 1 : 0.55, cursor: session ? 'pointer' : 'not-allowed' }}>
+              <label className="ck-btn ck-btn-white" style={{ padding: '6px 12px', fontSize: '12.5px', opacity: session && myTeamId ? 1 : 0.55, cursor: session && myTeamId ? 'pointer' : 'not-allowed' }}>
                 <Upload size={14} />
                 <span>사진 붙이기</span>
                 <input
                   type="file"
                   accept="image/*"
                   onChange={handleImageChange}
-                  disabled={!session || isSubmitting}
+                  disabled={!session || !myTeamId || isSubmitting}
                   style={{ display: 'none' }}
                 />
               </label>
 
               <button
                 type="submit"
-                disabled={!session || isSubmitting}
+                disabled={!session || !myTeamId || isSubmitting}
                 className="ck-btn ck-btn-pink"
               >
                 <Send size={14} /> {isSubmitting ? '붙이는 중…' : '쪽지 붙이기'}
@@ -1846,16 +2041,16 @@ export default function App() {
       )}
 
       {/* ========================================================= */}
-      {/* [PAGE 4] 일정 수첩 (다이어리 달력) */}
+      {/* [PAGE 4] 일정 수첩 (여행 기록 · 일기 캘린더) */}
       {/* ========================================================= */}
       {activeTab === 'calendar' && (
         <section className="card" style={{ background: '#FFFEFA' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <h2 className="ck-title" style={{ margin: 0, fontSize: '21px', color: 'var(--ck-ink)' }}>
                 {year}년 {month + 1}월 수첩
               </h2>
-              <span className="ck-tape" style={{ background: '#DCF0FF' }}>내전 · 생일</span>
+              <span className="ck-tape" style={{ background: '#DCF0FF' }}>여행 일기 · 생일</span>
             </div>
             <div style={{ display: 'flex', gap: '6px' }}>
               <button type="button" onClick={prevMonth} className="ck-btn ck-btn-white" style={{ padding: '6px 10px' }}>
@@ -1878,22 +2073,26 @@ export default function App() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '5px' }}>
             {Array.from({ length: firstDayOfWeek }).map((_, i) => (
-              <div key={`empty-${i}`} style={{ height: isMobile ? '52px' : '74px', background: '#FAF4E8', borderRadius: '12px', border: '1.5px dashed #E8D9C5' }} />
+              <div key={`empty-${i}`} style={{ height: isMobile ? '54px' : '78px', background: '#FAF4E8', borderRadius: '12px', border: '1.5px dashed #E8D9C5' }} />
             ))}
 
             {Array.from({ length: daysInMonth }).map((_, i) => {
               const dayNum = i + 1
               const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`
               const daySchedules = schedules.filter((s) => isScheduleForDate(s, dateStr))
+              const dayDiaries = diaries.filter((d) => String(d.entry_date).slice(0, 10) === dateStr)
               const isSelected = selectedDateStr === dateStr
               const isToday = dateStr === kstTodayStr
 
               return (
                 <div
                   key={dateStr}
-                  onClick={() => setSelectedDateStr(dateStr)}
+                  onClick={() => {
+                    setSelectedDateStr(dateStr)
+                    if (diaryFormOpen && !editingDiaryId) setDiaryDateInput(dateStr)
+                  }}
                   style={{
-                    height: isMobile ? '52px' : '74px',
+                    height: isMobile ? '54px' : '78px',
                     padding: '5px',
                     borderRadius: '12px',
                     border: isSelected ? '2.5px solid var(--ck-ink)' : isToday ? '2px solid #F4B942' : '1.5px solid var(--ck-line)',
@@ -1911,7 +2110,17 @@ export default function App() {
 
                   {isMobile ? (
                     <div style={{ display: 'flex', gap: '3px', flexWrap: 'wrap', marginTop: '4px', alignItems: 'center' }}>
-                      {daySchedules.slice(0, 3).map((sch) => (
+                      {dayDiaries.slice(0, 2).map((d) => (
+                        <span
+                          key={`d-${d.id}`}
+                          style={{
+                            width: '8px', height: '8px', borderRadius: '50%',
+                            border: '1px solid var(--ck-ink)',
+                            background: '#A6E388'
+                          }}
+                        />
+                      ))}
+                      {daySchedules.slice(0, 2).map((sch) => (
                         <span
                           key={sch.id}
                           style={{
@@ -1921,12 +2130,28 @@ export default function App() {
                           }}
                         />
                       ))}
-                      {daySchedules.length > 3 && (
-                        <span style={{ fontSize: '9px', fontWeight: 800, color: 'var(--ck-ink-soft)' }}>+{daySchedules.length - 3}</span>
+                      {(dayDiaries.length + daySchedules.length) > 3 && (
+                        <span style={{ fontSize: '9px', fontWeight: 800, color: 'var(--ck-ink-soft)' }}>+</span>
                       )}
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginTop: '3px', overflowY: 'auto' }}>
+                      {dayDiaries.map((d) => {
+                        const moodInfo = getDiaryMood(d.mood)
+                        return (
+                          <div
+                            key={`d-${d.id}`}
+                            style={{
+                              fontSize: '10px', padding: '1px 5px', borderRadius: '6px',
+                              background: moodInfo.bg,
+                              color: moodInfo.color,
+                              fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {moodInfo.emoji} {d.title}
+                          </div>
+                        )
+                      })}
                       {daySchedules.map((sch) => {
                         const isBirthday = sch.category === '생일'
                         const timeStr = !isBirthday ? getTimeStr(sch.event_date) : ''
@@ -1952,18 +2177,266 @@ export default function App() {
             })}
           </div>
 
+          {/* 📓 여행 기록 · 일기 공간 */}
           <div style={{ marginTop: '18px', paddingTop: '16px', borderTop: '2px dashed var(--ck-line)' }}>
-            <h3 className="ck-title" style={{ margin: '0 0 10px 0', fontSize: '16px', color: 'var(--ck-ink)' }}>
-              {selectedDateStr} 메모된 일정 {selectedSchedules.length > 0 && <span style={{ color: '#B45309' }}>({selectedSchedules.length}건)</span>}
-            </h3>
-
-            {selectedSchedules.length === 0 ? (
-              <div className="ck-subcard" style={{ background: '#FFFEFA', textAlign: 'center', color: 'var(--ck-ink-soft)', fontSize: '13px', fontWeight: 700 }}>
-                이 날에는 적혀 있는 모임이 없어요. 편히 파르페를 먹으며 쉬어가요!
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <h3 className="ck-title" style={{ margin: 0, fontSize: '17px', color: 'var(--ck-ink)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <BookOpen size={17} />
+                  {diaryViewMode === 'month' ? `${year}년 ${month + 1}월 기록 모음` : `${selectedDateStr}의 기록`}
+                </h3>
+                <div style={{ display: 'flex', gap: '4px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setDiaryViewMode('day')}
+                    className="ck-badge"
+                    style={{
+                      padding: '4px 10px', cursor: 'pointer', fontSize: '11.5px',
+                      background: diaryViewMode === 'day' ? '#FFE79B' : '#FFFFFF',
+                      boxShadow: diaryViewMode === 'day' ? '0 1.5px 0 var(--ck-ink)' : 'none',
+                    }}
+                  >
+                    이 날 ({selectedDiaries.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiaryViewMode('month')}
+                    className="ck-badge"
+                    style={{
+                      padding: '4px 10px', cursor: 'pointer', fontSize: '11.5px',
+                      background: diaryViewMode === 'month' ? '#DCF0FF' : '#FFFFFF',
+                      boxShadow: diaryViewMode === 'month' ? '0 1.5px 0 var(--ck-ink)' : 'none',
+                    }}
+                  >
+                    이달 전체 ({monthDiaries.length})
+                  </button>
+                </div>
               </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {selectedSchedules.map((sch) => renderScheduleCard(sch))}
+
+              <button
+                type="button"
+                onClick={() => (diaryFormOpen ? resetDiaryForm() : openNewDiaryForm(selectedDateStr))}
+                className="ck-btn ck-btn-mint"
+                style={{ padding: '7px 13px', fontSize: '12.5px' }}
+              >
+                {diaryFormOpen ? <><X size={14} /> 닫기</> : <><Plus size={14} /> 일기 · 여행 기록 쓰기</>}
+              </button>
+            </div>
+
+            {diaryFormOpen && (
+              <form onSubmit={handleSaveDiary} className="ck-subcard" style={{ marginBottom: '14px', background: '#FFFDF7' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {DIARY_MOODS.map((m) => {
+                      const active = diaryMood === m.id
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setDiaryMood(m.id)}
+                          className="ck-badge"
+                          style={{
+                            padding: '5px 10px', fontSize: '12px', cursor: 'pointer',
+                            background: active ? m.bg : '#FFFFFF',
+                            color: active ? m.color : 'var(--ck-ink-soft)',
+                            boxShadow: active ? '0 2px 0 var(--ck-ink)' : 'none',
+                          }}
+                        >
+                          {m.emoji} {m.id}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <input
+                    type="date"
+                    value={diaryDateInput}
+                    onChange={(e) => setDiaryDateInput(e.target.value)}
+                    className="ck-input"
+                    style={{ width: 'auto', padding: '6px 10px', fontSize: '12.5px' }}
+                  />
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="제목 (예: 제주도 2박 3일, 오늘의 산책 일기)"
+                  value={diaryTitle}
+                  disabled={diarySubmitting}
+                  onChange={(e) => setDiaryTitle(e.target.value)}
+                  className="ck-input"
+                  style={{ marginBottom: '8px' }}
+                />
+
+                <textarea
+                  placeholder="다녀온 여행지, 사진 속 이야기, 오늘의 기록을 깔끔하게 남겨 보세요…"
+                  value={diaryContent}
+                  disabled={diarySubmitting}
+                  onChange={(e) => setDiaryContent(e.target.value)}
+                  rows={4}
+                  className="ck-textarea"
+                  style={{ resize: 'vertical', marginBottom: '10px' }}
+                />
+
+                {diaryImagePreview && (
+                  <div style={{ position: 'relative', display: 'inline-block', marginBottom: '10px' }}>
+                    <img
+                      src={diaryImagePreview}
+                      alt="일기 사진 미리보기"
+                      style={{ width: '120px', height: '120px', objectFit: 'cover', borderRadius: '14px', border: '2px solid var(--ck-ink)' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleRemoveDiaryImage}
+                      style={{
+                        position: 'absolute', top: '-7px', right: '-7px', background: '#FF9BB0',
+                        color: 'var(--ck-ink)', border: '2px solid var(--ck-ink)', borderRadius: '50%',
+                        width: '24px', height: '24px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
+                      }}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <label className="ck-btn ck-btn-white" style={{ padding: '6px 12px', fontSize: '12.5px', cursor: 'pointer' }}>
+                    <Upload size={14} />
+                    <span>사진 첨부</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleDiaryImageChange}
+                      disabled={diarySubmitting}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <button type="button" onClick={resetDiaryForm} className="ck-btn ck-btn-white" style={{ padding: '7px 12px', fontSize: '12.5px' }}>
+                      취소
+                    </button>
+                    <button type="submit" disabled={diarySubmitting} className="ck-btn ck-btn-pink" style={{ padding: '7px 14px', fontSize: '12.5px' }}>
+                      <Send size={13} /> {diarySubmitting ? '저장 중…' : (editingDiaryId ? '수정 저장' : '수첩에 남기기')}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {(() => {
+              const list = diaryViewMode === 'month' ? monthDiaries : selectedDiaries
+              if (!diariesLoaded) {
+                return (
+                  <p style={{ textAlign: 'center', color: 'var(--ck-ink-soft)', padding: '16px 0', fontSize: '13px', fontWeight: 700 }}>
+                    수첩 기록을 불러오는 중이에요…
+                  </p>
+                )
+              }
+              if (list.length === 0) {
+                return (
+                  <div className="ck-subcard" style={{ background: '#FFFEFA', textAlign: 'center', padding: '24px 14px', color: 'var(--ck-ink-soft)', fontSize: '13px', fontWeight: 700 }}>
+                    {diaryViewMode === 'month'
+                      ? '이번 달에는 아직 적혀 있는 여행 기록이나 일기가 없어요.'
+                      : '이 날에는 아직 적혀 있는 일기가 없어요. 첫 기록을 남겨 보세요!'}
+                  </div>
+                )
+              }
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {list.map((entry) => {
+                    const moodInfo = getDiaryMood(entry.mood)
+                    const tInfo = entry.team_id ? TEAM_CONFIG[entry.team_id] : null
+                    const isMine = session && session.user.id === entry.user_id
+                    return (
+                      <article key={entry.id} className="ck-subcard-white" style={{ background: '#FFFFFF' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            <span className="ck-badge" style={{ background: moodInfo.bg, color: moodInfo.color }}>
+                              {moodInfo.emoji} {entry.mood || '여행 기록'}
+                            </span>
+                            {diaryViewMode === 'month' && (
+                              <span className="ck-badge" style={{ background: '#FFFDF7', color: 'var(--ck-ink-soft)' }}>
+                                {String(entry.entry_date).slice(0, 10)}
+                              </span>
+                            )}
+                            {tInfo && (
+                              <span className="ck-badge" style={{ background: tInfo.pastel || '#FFF5D6' }}>
+                                <img src={tInfo.image} alt="" style={{ width: '14px', height: '14px', borderRadius: '50%', objectFit: 'cover' }} />
+                                {tInfo.name}
+                              </span>
+                            )}
+                          </div>
+
+                          {(isMine || isAdmin) && (
+                            <div style={{ display: 'flex', gap: '5px' }}>
+                              {isMine && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditDiaryForm(entry)}
+                                  className="ck-btn ck-btn-white"
+                                  style={{ padding: '3px 9px', fontSize: '11px' }}
+                                >
+                                  <Pencil size={11} /> 수정
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDiary(entry)}
+                                style={{ border: '1.5px solid var(--ck-ink)', background: '#FFE4E8', color: '#9E2A3B', padding: '3px 8px', borderRadius: '999px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '3px', fontSize: '11px', fontWeight: 800 }}
+                              >
+                                <Trash2 size={11} /> 지우기
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <h4 className="ck-title" style={{ margin: '0 0 6px 0', fontSize: '17px', color: 'var(--ck-ink)', lineHeight: 1.4, wordBreak: 'break-word' }}>
+                          {entry.title}
+                        </h4>
+
+                        <p style={{ margin: '0 0 10px 0', fontSize: '13.5px', color: 'var(--ck-ink)', lineHeight: 1.65, wordBreak: 'break-word', whiteSpace: 'pre-wrap', fontWeight: 600 }}>
+                          {entry.content}
+                        </p>
+
+                        {entry.image_url && (
+                          <div style={{ marginBottom: '10px' }}>
+                            <a href={entry.image_url} target="_blank" rel="noopener noreferrer">
+                              <img
+                                src={entry.image_url}
+                                alt="여행 일기 사진"
+                                loading="lazy"
+                                style={{ maxWidth: '100%', maxHeight: '360px', height: 'auto', borderRadius: '14px', border: '2px solid var(--ck-ink)', objectFit: 'cover' }}
+                              />
+                            </a>
+                          </div>
+                        )}
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: 'var(--ck-ink-soft)', fontWeight: 700 }}>
+                          {entry.author_avatar && (
+                            <img src={entry.author_avatar} alt="" style={{ width: '16px', height: '16px', borderRadius: '50%', border: '1px solid var(--ck-ink)' }} />
+                          )}
+                          <span
+                            onClick={() => handleOpenProfileModal(entry.discord_id || entry.user_id, entry.author_name, entry.author_avatar)}
+                            style={{ cursor: 'pointer', textDecoration: 'underline' }}
+                          >
+                            {entry.author_name}
+                          </span>
+                          <span>· {String(entry.entry_date).slice(0, 10)}</span>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              )
+            })()}
+
+            {selectedSchedules.length > 0 && (
+              <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1.5px dashed var(--ck-line)' }}>
+                <h4 className="ck-title" style={{ margin: '0 0 8px 0', fontSize: '14px', color: 'var(--ck-ink-soft)' }}>
+                  {selectedDateStr} 생일 · 일정 ({selectedSchedules.length}건)
+                </h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {selectedSchedules.map((sch) => renderScheduleCard(sch))}
+                </div>
               </div>
             )}
           </div>
