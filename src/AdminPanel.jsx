@@ -49,6 +49,7 @@ const SUB_TABS = [
   { id: 'schedules', label: '📅 일정' },
   { id: 'users', label: '👤 제자' },
   { id: 'teams', label: '🏰 종족' },
+  { id: 'voice', label: '🎧 통화방' },
   { id: 'posts', label: '📝 게시글' },
   { id: 'logs', label: '📜 기록' },
 ]
@@ -134,6 +135,7 @@ export default function AdminPanel({ supabase, teamConfig, isMobile, onDataChang
       {tab === 'schedules' && <SchedulesTab supabase={supabase} callRpc={callRpc} busy={busy} isMobile={isMobile} />}
       {tab === 'users' && <UsersTab supabase={supabase} callRpc={callRpc} busy={busy} teamConfig={teamConfig} isMobile={isMobile} />}
       {tab === 'teams' && <TeamsTab supabase={supabase} callRpc={callRpc} busy={busy} teamConfig={teamConfig} />}
+      {tab === 'voice' && <VoiceTab supabase={supabase} teamConfig={teamConfig} />}
       {tab === 'posts' && <PostsTab supabase={supabase} callRpc={callRpc} busy={busy} teamConfig={teamConfig} />}
       {tab === 'logs' && <LogsTab supabase={supabase} />}
     </section>
@@ -612,6 +614,161 @@ function LogsTab({ supabase }) {
               {l.detail && <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px', wordBreak: 'break-all' }}>{JSON.stringify(l.detail)}</div>}
             </div>
           ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------
+// 🎧 통화방 실시간 이용 현황 (관리자 전용 RPC)
+// ---------------------------------------------------------------
+const VOICE_DAILY_LIMIT_SEC = 6 * 3600
+
+const formatDuration = (sec) => {
+  const s = Math.max(0, Math.floor(sec))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const rem = s % 60
+  if (h > 0) return `${h}시간 ${m}분 ${rem}초`
+  if (m > 0) return `${m}분 ${rem}초`
+  return `${rem}초`
+}
+
+function VoiceTab({ supabase, teamConfig }) {
+  const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [errorMsg, setErrorMsg] = useState('')
+  const [q, setQ] = useState('')
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [lastFetchAt, setLastFetchAt] = useState(null)
+
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
+    const { data, error } = await supabase.rpc('admin_list_voice_daily')
+    if (error) {
+      setErrorMsg(error.message || '조회 실패')
+    } else {
+      setErrorMsg('')
+      setRows(data || [])
+      setLastFetchAt(new Date())
+    }
+    if (!silent) setLoading(false)
+  }, [supabase])
+
+  useEffect(() => {
+    load(false)
+    const poll = setInterval(() => load(true), 15000)
+    const tick = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => { clearInterval(poll); clearInterval(tick) }
+  }, [load])
+
+  const liveSeconds = (r) => {
+    const base = Number(r.used_seconds) || 0
+    if (!r.active_channel_id || !r.updated_at) return base
+    const updatedMs = new Date(r.updated_at).getTime()
+    if (!Number.isFinite(updatedMs)) return base
+    // 봇의 30초 주기 사이에만 실시간 초 증가를 보정한다(봇이 꺼진 경우 무한 증가 방지).
+    const delta = Math.max(0, Math.min(90, Math.floor((nowMs - updatedMs) / 1000)))
+    return base + delta
+  }
+
+  const activeCount = rows.filter((r) => Boolean(r.active_channel_id)).length
+  const maxedCount = rows.filter((r) => liveSeconds(r) >= VOICE_DAILY_LIMIT_SEC).length
+  const kw = q.trim().toLowerCase()
+  const filtered = rows.filter((r) =>
+    !kw
+    || (r.username || '').toLowerCase().includes(kw)
+    || (r.active_channel_name || '').toLowerCase().includes(kw)
+  )
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '10px' }}>
+        <span style={chip('#dcfce7', '#166534')}>🔊 접속 중 {activeCount}명</span>
+        <span style={chip('#fee2e2', '#b91c1c')}>⛔ 6시간 마감 {maxedCount}명</span>
+        <span style={chip('#f1f5f9', '#475569')}>오늘 기록 {rows.length}명</span>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          {lastFetchAt && (
+            <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+              {lastFetchAt.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} 기준 (15초 자동갱신)
+            </span>
+          )}
+          <button type="button" onClick={() => load(false)} style={btn('#fff', '#475569', '1px solid #cbd5e1')}>
+            <RefreshCw size={13} /> 새로고침
+          </button>
+        </div>
+      </div>
+
+      <div style={{ position: 'relative', marginBottom: '10px' }}>
+        <Search size={14} style={{ position: 'absolute', left: '10px', top: '11px', color: '#94a3b8' }} />
+        <input
+          style={{ ...input, width: '100%', paddingLeft: '30px' }}
+          placeholder="닉네임 또는 통화방 이름 검색"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      </div>
+
+      {errorMsg && (
+        <div style={{ ...card, borderColor: '#fecaca', background: '#fef2f2', color: '#b91c1c', fontSize: '12px', marginBottom: '8px' }}>
+          ⚠️ {errorMsg}
+        </div>
+      )}
+
+      {loading ? (
+        <p style={{ fontSize: '13px', color: '#94a3b8' }}>불러오는 중...</p>
+      ) : filtered.length === 0 ? (
+        <p style={{ fontSize: '13px', color: '#94a3b8' }}>오늘 대상 통화방 이용 기록이 없습니다.</p>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {filtered.map((r) => {
+            const sec = liveSeconds(r)
+            const remain = Math.max(0, VOICE_DAILY_LIMIT_SEC - sec)
+            const pct = Math.min(100, Math.round((sec / VOICE_DAILY_LIMIT_SEC) * 100))
+            const isActive = Boolean(r.active_channel_id)
+            const isMaxed = sec >= VOICE_DAILY_LIMIT_SEC
+            const barColor = isMaxed ? '#dc2626' : pct >= 75 ? '#f59e0b' : '#22c55e'
+
+            return (
+              <div key={r.discord_id} style={{ ...card, borderColor: isActive ? '#86efac' : isMaxed ? '#fecaca' : '#e2e8f0' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                    {r.avatar_url
+                      ? <img src={r.avatar_url} alt="" style={{ width: '28px', height: '28px', borderRadius: '50%' }} />
+                      : <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#e2e8f0' }} />}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <span>{r.username}</span>
+                        <span style={{ fontSize: '11px', fontWeight: '600', color: '#64748b' }}>
+                          {teamConfig[r.team_id]?.name || '소속 없음'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  {isActive ? (
+                    <span style={chip('#dcfce7', '#166534')}>🔊 {r.active_channel_name || '통화방'} 이용 중</span>
+                  ) : isMaxed ? (
+                    <span style={chip('#fee2e2', '#b91c1c')}>⛔ 한도 초과 (오늘 마감)</span>
+                  ) : (
+                    <span style={chip('#f1f5f9', '#64748b')}>대기 중</span>
+                  )}
+                </div>
+
+                <div style={{ marginTop: '8px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#334155', marginBottom: '4px', gap: '8px', flexWrap: 'wrap' }}>
+                    <span>누적: <b>{formatDuration(sec)}</b> / 6시간 ({pct}%)</span>
+                    <span style={{ color: isMaxed ? '#dc2626' : '#64748b', fontWeight: isMaxed ? '700' : '500' }}>
+                      {isMaxed ? '남은 시간 없음' : `남은 시간 ${formatDuration(remain)}`}
+                    </span>
+                  </div>
+                  <div style={{ width: '100%', height: '6px', background: '#f1f5f9', borderRadius: '999px', overflow: 'hidden' }}>
+                    <div style={{ width: `${pct}%`, height: '100%', background: barColor, transition: 'width 0.3s ease' }} />
+                  </div>
+                </div>
+              </div>
+            )
+          })}
         </div>
       )}
     </div>
